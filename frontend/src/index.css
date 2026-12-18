@@ -133,3 +133,12 @@ body {
 .eq i { display: block; width: 3px; background: #f1d27a; border-radius: 2px; animation: eq .8s ease-in-out infinite alternate; }
 .eq i:nth-child(2) { animation-delay: .2s } .eq i:nth-child(3) { animation-delay: .4s }
 @keyframes eq { from { height: 4px; } to { height: 14px; } }
+
+/* login card */
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.login-wrap [data-amplify-router] {
+  background: linear-gradient(180deg, #fffdf7, #fff8e8); border: 1px solid #f1d27a !important;
+  border-radius: 1.5rem; overflow: hidden; box-shadow: 0 30px 60px -25px rgb(0 0 0 / .7), 0 0 0 4px rgb(241 210 122 / .15) !important;
+}
+.login-wrap .amplify-button--primary { background: linear-gradient(135deg, #a3263a, #6e1627); border-radius: 1rem; }
+.login-wrap .amplify-button--primary:hover { background: linear-gradient(135deg, #b52d43, #7a1a2c); }

@@ -35,7 +35,7 @@ function loadSnow() {
   }
 }
 
-export default function App() {
+export default function App({ signOut, user }) {
   const [tab, setTab] = useState('scan')
   const [pending, setPending] = useState([]) // envelopes waiting for review
   const [photo, setPhoto] = useState(null) // preview URL of last scanned photo
@@ -99,6 +99,16 @@ export default function App() {
               </p>
             </div>
           </button>
+
+          {signOut && (
+            <button
+              onClick={signOut}
+              title={user?.signInDetails?.loginId}
+              className="order-last rounded-full border border-gold-300/40 px-3 py-1.5 text-xs font-semibold text-gold-100 hover:bg-white/10 md:ml-2"
+            >
+              Sign out
+            </button>
+          )}
 
           {/* desktop nav */}
           <nav className="hidden items-center gap-1 rounded-full border border-gold-300/30 bg-white/5 p-1 backdrop-blur md:flex">
