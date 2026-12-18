@@ -1,0 +1,135 @@
+@import "tailwindcss";
+@import "@fontsource/playfair-display/600.css";
+@import "@fontsource/playfair-display/700.css";
+@import "@fontsource/playfair-display/700-italic.css";
+@import "@fontsource/caveat/500.css";
+@import "@fontsource/caveat/700.css";
+
+@theme {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-hand: "Caveat", cursive;
+  --color-maroon-50: #fdf3f3;
+  --color-maroon-100: #fbe4e4;
+  --color-maroon-600: #a3263a;
+  --color-maroon-700: #8a1c30;
+  --color-maroon-800: #6e1627;
+  --color-maroon-900: #4a0f1c;
+  --color-maroon-950: #2a0710;
+  --color-gold-100: #fdf6e3;
+  --color-gold-200: #f8e7b5;
+  --color-gold-300: #f1d27a;
+  --color-gold-400: #e6b94a;
+  --color-gold-500: #d4a12a;
+  --color-gold-600: #a97c14;
+  --color-ivory: #fffaf0;
+
+  --animate-fade-up: fade-up 0.6s cubic-bezier(.2,.8,.2,1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-shimmer: shimmer 4s linear infinite;
+  --animate-pop: pop 0.5s cubic-bezier(.3,1.6,.5,1) both;
+
+  @keyframes fade-up { from { opacity: 0; transform: translateY(18px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes float { 0%,100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-10px) rotate(var(--r, 0deg)); } }
+  @keyframes shimmer { from { background-position: 0% 50%; } to { background-position: 200% 50%; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply text-stone-800 antialiased;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, #7a1d33 0%, transparent 60%),
+    radial-gradient(900px 600px at 110% 10%, #5b1a4a 0%, transparent 55%),
+    radial-gradient(800px 500px at 50% 120%, #3b0d1a 0%, transparent 60%),
+    #2a0710;
+  background-attachment: fixed;
+}
+
+@layer components {
+/* subtle festive pattern overlay */
+.pattern::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .07;
+  background-image: radial-gradient(circle at 12px 12px, #f1d27a 1.4px, transparent 1.6px),
+                    radial-gradient(circle at 36px 36px, #f1d27a 1px, transparent 1.2px);
+  background-size: 48px 48px;
+}
+
+/* shimmering gold text */
+.gold-text {
+  background: linear-gradient(90deg, #f8e7b5, #d4a12a, #fff3c4, #d4a12a, #f8e7b5);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: var(--animate-shimmer);
+}
+
+/* ivory paper card with gold edge */
+.paper {
+  background: linear-gradient(180deg, #fffdf7, #fff8e8);
+  border: 1px solid #f1d27a;
+  box-shadow: 0 1px 0 #fff inset, 0 20px 40px -20px rgb(0 0 0 / .55), 0 0 0 4px rgb(241 210 122 / .12);
+}
+
+/* button with a moving shine */
+.btn-festive {
+  position: relative; overflow: hidden; isolation: isolate;
+  background: linear-gradient(135deg, #a3263a, #8a1c30 55%, #6e1627);
+  box-shadow: 0 10px 25px -10px #a3263a, inset 0 1px 0 rgb(255 255 255 / .2);
+  transition: transform .15s ease, box-shadow .2s ease;
+}
+.btn-festive:hover { transform: translateY(-2px); box-shadow: 0 16px 30px -12px #d4a12a; }
+.btn-festive:active { transform: translateY(0) scale(.98); }
+.btn-festive::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 236 179 / .45) 50%, transparent 70%);
+  transform: translateX(-120%); animation: sweep 3.2s ease-in-out infinite;
+}
+@keyframes sweep { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+
+/* lights & garland */
+.bulb { transform: translate(-50%, 0); box-shadow: 0 0 10px 3px currentColor; animation: twinkle 1.8s ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: .35; filter: brightness(.7); } to { opacity: 1; filter: brightness(1.3); } }
+.sway { animation: sway 3.6s ease-in-out infinite alternate; transform-box: view-box; }
+@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.flame { transform-origin: 20px 22px; transform-box: view-box; animation: flicker .18s ease-in-out infinite alternate; }
+@keyframes flicker { from { transform: scale(1, 1); opacity: .9; } to { transform: scale(.92, 1.08); opacity: 1; } }
+
+/* polaroid memories */
+.polaroid { background: #fffdf6; padding: 10px 10px 34px; box-shadow: 0 18px 30px -12px rgb(0 0 0 / .6); }
+.sepia-photo { filter: sepia(.45) saturate(1.1) contrast(1.02); }
+
+.stagger > * { animation: var(--animate-fade-up); }
+.stagger > *:nth-child(1) { animation-delay: .03s } .stagger > *:nth-child(2) { animation-delay: .09s }
+.stagger > *:nth-child(3) { animation-delay: .15s } .stagger > *:nth-child(4) { animation-delay: .21s }
+.stagger > *:nth-child(5) { animation-delay: .27s } .stagger > *:nth-child(6) { animation-delay: .33s }
+.stagger > *:nth-child(7) { animation-delay: .39s } .stagger > *:nth-child(n+8) { animation-delay: .45s }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+.scanline { animation: scan 1.4s ease-in-out infinite alternate; }
+@keyframes scan { from { top: -4rem; } to { top: 100%; } }
+
+.low-glow { animation: low-glow 1.6s ease-in-out infinite alternate; }
+@keyframes low-glow { from { box-shadow: 0 0 0 0 rgb(251 191 36 / .0); } to { box-shadow: 0 0 0 5px rgb(251 191 36 / .35); } }
+
+/* family scene */
+.hop { animation: hop .7s ease-in-out infinite alternate; transform-box: view-box; }
+@keyframes hop { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+.droop { transform: translateY(5px); transition: transform .4s ease; }
+.tear { animation: tear 1.2s ease-in infinite; }
+@keyframes tear { from { transform: translateY(0); opacity: 1; } to { transform: translateY(14px); opacity: 0; } }
+.heart { animation: heart 1.8s ease-out infinite; }
+@keyframes heart { from { transform: translateY(20px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-40px); opacity: 0; } }
+.bubble { animation: pop .4s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
+.pulse-ring { animation: pulse-ring 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pulse-ring { from { transform: scale(.6); opacity: .6; } to { transform: scale(1.4); opacity: 0; } }
+
+/* sound button */
+.sound-nudge { animation: nudge 2.4s ease-in-out infinite; }
+@keyframes nudge { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-8deg); } 90% { transform: rotate(8deg); } 95% { transform: rotate(-4deg); } }
+.eq i { display: block; width: 3px; background: #f1d27a; border-radius: 2px; animation: eq .8s ease-in-out infinite alternate; }
+.eq i:nth-child(2) { animation-delay: .2s } .eq i:nth-child(3) { animation-delay: .4s }
+@keyframes eq { from { height: 4px; } to { height: 14px; } }

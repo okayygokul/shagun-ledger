@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import Field from '../components/Field'
+import { saveGifts } from '../api'
+import { LOW_CONFIDENCE, SCRIPT_NAMES, rupees } from '../format'
+
+export default function Review({ envelopes, photo, onSaved, onScanAgain }) {
+  const [items, setItems] = useState(() => envelopes.map((e) => ({ ...e })))
+  const [occasion, setOccasion] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  if (items.length === 0) {
+    return (
+      <div className="paper animate-fade-up mx-auto mt-6 flex max-w-md flex-col items-center gap-3 rounded-3xl px-6 py-14 text-center">
+        <div className="animate-float text-6xl">📭</div>
+        <p className="font-display text-2xl font-bold text-maroon-800">Nothing to review yet</p>
+        <p className="font-hand text-xl text-stone-500">scan an envelope and it will wait here for you</p>
+        <button onClick={onScanAgain} className="btn-festive mt-2 rounded-2xl px-8 py-3 font-semibold text-white">
+          📷 Scan an envelope
+        </button>
+      </div>
+    )
+  }
+
+  const update = (i, key, value) =>
+    setItems((list) => list.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)))
+
+  const needsCheck = items.reduce(
+    (n, it) => n + Object.values(it.confidence || {}).filter((c) => c < LOW_CONFIDENCE).length,
+    0,
+  )
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    const today = new Date().toISOString().slice(0, 10)
+    const gifts = items.map((it) => ({
+      id: crypto.randomUUID(),
+      name: it.name,
+      name_native: it.name_native,
+      place: it.place,
+      amount: Number(it.amount) || 0,
+      message: it.message,
+      script: it.script,
+      event: occasion || 'Untitled event',
+      date: today,
+    }))
+    try {
+      await saveGifts(gifts)
+      onSaved(gifts)
+    } catch (err) {
+      setError(err.message || 'Could not save')
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-6 pb-4 md:grid-cols-[320px_1fr] md:gap-10">
+      {/* left: photo + summary */}
+      <aside className="stagger md:sticky md:top-6 md:self-start">
+        <div>
+          <p className="font-hand text-2xl text-gold-300">step 2</p>
+          <h2 className="font-display text-4xl font-bold text-ivory">Review</h2>
+          <p className="mt-1 text-gold-100/80">
+            {needsCheck > 0
+              ? `${needsCheck} field${needsCheck > 1 ? 's' : ''} glowing yellow need${needsCheck > 1 ? '' : 's'} a quick look.`
+              : 'Everything looks right. Tap any field to fix it.'}
+          </p>
+        </div>
+        {photo && (
+          <div className="polaroid relative mx-auto mt-5 hidden max-w-[280px] rotate-[2deg] md:block">
+            <img src={photo} alt="Scanned envelope" className="sepia-photo aspect-[4/3] w-full object-cover" />
+            <p className="absolute bottom-2 left-0 right-0 text-center font-hand text-xl text-stone-600">the envelope</p>
+          </div>
+        )}
+        <div className="mt-5 rounded-2xl border border-gold-300/20 bg-white/5 p-4 backdrop-blur-sm">
+          <Field label="Occasion" value={occasion} onChange={setOccasion} hint="e.g. Anu’s wedding, 22 Nov" />
+        </div>
+      </aside>
+
+      {/* right: one card per envelope */}
+      <div className="stagger flex flex-col gap-5">
+        {items.map((it, i) => (
+          <article key={i} className="paper overflow-hidden rounded-3xl">
+            <div className="flex items-center gap-4 border-b border-gold-200 bg-gradient-to-r from-gold-100 to-ivory px-5 py-4">
+              {photo ? (
+                <img src={photo} alt="" className="h-14 w-14 rounded-xl object-cover ring-2 ring-gold-300 md:hidden" />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white text-3xl ring-2 ring-gold-300">✉️</div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-display text-2xl font-bold text-stone-900">{it.name_native || it.name}</p>
+                <p className="text-xs text-stone-500">
+                  Envelope {i + 1} · written in {SCRIPT_NAMES[it.script] || it.script || 'unknown'}
+                </p>
+              </div>
+              <p className="gold-text shrink-0 font-display text-2xl font-bold [-webkit-text-stroke:0.4px_#a97c14]">
+                {rupees(it.amount)}
+              </p>
+            </div>
+
+            <div className="grid gap-4 p-5 sm:grid-cols-2">
+              <Field label="Name" value={it.name} confidence={it.confidence?.name} onChange={(v) => update(i, 'name', v)} />
+              <Field label="Place" value={it.place} confidence={it.confidence?.place} onChange={(v) => update(i, 'place', v)} />
+              <Field
+                label="Amount (₹)"
+                type="number"
+                big
+                value={it.amount}
+                confidence={it.confidence?.amount}
+                onChange={(v) => update(i, 'amount', v)}
+                hint={it.amount_words ? `written as “${it.amount_words}”` : undefined}
+              />
+              <Field label="Message" value={it.message} onChange={(v) => update(i, 'message', v)} />
+            </div>
+          </article>
+        ))}
+
+        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+        <button
+          onClick={save}
+          disabled={saving}
+          className="btn-festive sticky bottom-24 z-20 rounded-2xl py-4 text-lg font-semibold text-white disabled:opacity-60 md:relative md:bottom-auto"
+        >
+          {saving ? 'Saving…' : `🪔 Save ${items.length > 1 ? `${items.length} blessings` : 'blessing'} to the ledger`}
+        </button>
+      </div>
+    </div>
+  )
+}
