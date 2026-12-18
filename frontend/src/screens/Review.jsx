@@ -52,15 +52,22 @@ export default function Review({ envelopes, photo, ledger = [], onSaved, onScanA
       amount: Number(it.amount) || 0,
       message: it.message,
       script: it.script,
+      photoKey: it.photoKey,
+      confidence: it.confidence,
+      checks: it.checks,
+      direction: 'received',
       event: occasion || 'Untitled event',
       date: today,
     }))
     try {
-      await saveGifts(gifts)
-      onSaved(gifts)
+      const res = await saveGifts(gifts)
+      const saved = res?.saved || (res?.giftId ? [res] : null)
+      // use the server's ids when we get them back
+      onSaved(saved ? gifts.map((g, i) => ({ ...g, id: saved[i]?.giftId || g.id })) : gifts)
     } catch (err) {
-      setError(err.message || 'Could not save')
-      setSaving(false)
+      // server down: keep it on this device so nothing is lost
+      console.warn('Saving to the server failed, kept on this device', err)
+      onSaved(gifts.map((g) => ({ ...g, offline: true })), { offline: true })
     }
   }
 
@@ -91,7 +98,7 @@ export default function Review({ envelopes, photo, ledger = [], onSaved, onScanA
       {/* right: one card per envelope */}
       <div className="stagger flex flex-col gap-5">
         {items.map((it, i) => (
-          <article key={i} className="paper overflow-hidden rounded-3xl">
+          <article key={i} className={`paper overflow-hidden rounded-3xl ${it.checks?.needs_review ? 'ring-4 ring-amber-400/70' : ''}`}>
             <div className="flex items-center gap-4 border-b border-gold-200 bg-gradient-to-r from-gold-100 to-ivory px-5 py-4">
               {photo ? (
                 <img src={photo} alt="" className="h-14 w-14 rounded-xl object-cover ring-2 ring-gold-300 md:hidden" />
@@ -102,6 +109,7 @@ export default function Review({ envelopes, photo, ledger = [], onSaved, onScanA
                 <p className="truncate font-display text-2xl font-bold text-stone-900">{it.name_native || it.name}</p>
                 <p className="text-xs text-stone-500">
                   Envelope {i + 1} · written in {SCRIPT_NAMES[it.script] || it.script || 'unknown'}
+                  {it.checks?.needs_review && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">needs a check</span>}
                 </p>
               </div>
               <p className="gold-text shrink-0 font-display text-2xl font-bold [-webkit-text-stroke:0.4px_#a97c14]">

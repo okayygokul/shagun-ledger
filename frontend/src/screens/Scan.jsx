@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { scanEnvelope, usingApi } from '../api'
+import { scanPhoto, usingApi } from '../api'
 import { FAKE_SCAN_RESULT } from '../fakeData'
 import { rupees } from '../format'
 import FamilyScene from '../components/FamilyScene'
@@ -18,19 +18,22 @@ export default function Scan({ onScanned, recent = [] }) {
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
   const [drag, setDrag] = useState(false)
+  const [retry, setRetry] = useState(null) // {file, key} when the AI was busy
 
-  async function handleFile(file) {
+  async function handleFile(file, key = null) {
     if (!file) return
-    const url = URL.createObjectURL(file)
+    const url = key ? preview : URL.createObjectURL(file)
     setPreview(url)
     setError('')
+    setRetry(null)
     setBusy(true)
     try {
-      const result = await scanEnvelope(file)
+      const result = await scanPhoto(file, 'envelope', key)
       if (!result.envelopes?.length) throw new Error('No envelope found in this photo. Try a closer, clearer photo.')
       onScanned(result.envelopes, url)
     } catch (err) {
       setError(err.message || 'Something went wrong')
+      if (err.retryable || err.key) setRetry({ file, key: err.key })
     } finally {
       setBusy(false)
     }
@@ -173,6 +176,11 @@ export default function Scan({ onScanned, recent = [] }) {
           {error && (
             <div className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">
               <p>{error}</p>
+              {retry && (
+                <button onClick={() => handleFile(retry.file, retry.key)} className="mr-4 mt-2 font-semibold text-maroon-700 underline">
+                  🔄 Try again
+                </button>
+              )}
               <button
                 onClick={() => onScanned(structuredClone(FAKE_SCAN_RESULT).envelopes, preview)}
                 className="mt-2 font-semibold text-maroon-700 underline"

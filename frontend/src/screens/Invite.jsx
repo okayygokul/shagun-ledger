@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { scanEnvelope, usingApi } from '../api'
+import { scanPhoto, usingApi } from '../api'
 import { FAKE_INVITE } from '../fakeData'
 import { findSamePerson, suggestAmount } from '../match'
 import { rupees } from '../format'
@@ -18,7 +18,7 @@ export default function Invite({ gifts, onOpenFamily }) {
     setBusy(true)
     setError('')
     try {
-      setInvite(usingApi ? await scanEnvelope(f, 'invite') : (await new Promise((r) => setTimeout(r, 1000)), FAKE_INVITE))
+      setInvite(usingApi ? await scanPhoto(f, 'invite') : (await new Promise((r) => setTimeout(r, 1000)), FAKE_INVITE))
     } catch (err) {
       setError(err.message)
     } finally {

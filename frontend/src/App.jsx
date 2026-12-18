@@ -10,6 +10,7 @@ import SnowControls from './components/SnowControls'
 import { Garland, StringLights, Diya } from './components/Decor'
 import { FAKE_LEDGER, FAKE_GIVEN } from './fakeData'
 import { sfx } from './sound'
+import { loadGifts, usingApi } from './api'
 
 const TABS = [
   { id: 'scan', label: 'Scan', icon: '📷' },
@@ -40,6 +41,21 @@ export default function App({ signOut, user }) {
   const [pending, setPending] = useState([]) // envelopes waiting for review
   const [photo, setPhoto] = useState(null) // preview URL of last scanned photo
   const [ledger, setLedger] = useState(loadLedger)
+  const [given, setGiven] = useState(FAKE_GIVEN)
+
+  // load the family's gifts from the server; keep the local copy if it fails
+  useEffect(() => {
+    if (!usingApi) return
+    loadGifts()
+      .then(({ received, given: gv }) => {
+        setLedger((local) => [...local.filter((g) => g.offline), ...received])
+        if (gv.length) setGiven(gv)
+      })
+      .catch((err) => {
+        console.warn('Could not load gifts from the server, showing the copy on this device', err)
+        setToast('📴 Offline: showing gifts saved on this device')
+      })
+  }, [])
   const [snow, setSnow] = useState(loadSnow)
   const [sweep, setSweep] = useState(0)
   const [personId, setPersonId] = useState(null)
@@ -64,13 +80,13 @@ export default function App({ signOut, user }) {
     setTab('review')
   }
 
-  function onSaved(gifts) {
+  function onSaved(gifts, { offline } = {}) {
     setLedger((l) => [...gifts, ...l])
     setPending([])
     setPhoto(null)
     setTab('ledger')
     sfx('save')
-    setToast(`🎉 ${gifts.length > 1 ? gifts.length + ' blessings' : 'Blessing'} saved to the family book`)
+    setToast(offline ? '📴 Server busy: saved on this device for now' : `🎉 ${gifts.length > 1 ? gifts.length + ' blessings' : 'Blessing'} saved to the family book`)
   }
 
   const openFamily = (g) => {
@@ -142,7 +158,7 @@ export default function App({ signOut, user }) {
           <Review envelopes={pending} photo={photo} ledger={ledger} onSaved={onSaved} onScanAgain={() => go('scan')} />
         )}
         {tab === 'ledger' && <Ledger gifts={ledger} onOpen={openFamily} />}
-        {tab === 'family' && <Household gifts={ledger} given={FAKE_GIVEN} personId={personId} onPick={setPersonId} />}
+        {tab === 'family' && <Household gifts={ledger} given={given} personId={personId} onPick={setPersonId} />}
         {tab === 'invite' && <Invite gifts={ledger} onOpenFamily={openFamily} />}
       </main>
 
