@@ -1,0 +1,2 @@
+# Runtime for extract.py (this is all the Lambda needs)
+google-genai>=2.30,<4

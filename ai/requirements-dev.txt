@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+# Optional: Strands Agents wrapper in agent.py
+strands-agents[gemini]>=1.60

@@ -155,3 +155,17 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Test photos and zips (keep real envelopes and keys out of the repo)
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.webp
+*.zip
