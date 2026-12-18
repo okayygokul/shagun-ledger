@@ -7,6 +7,7 @@
 // Flow for a photo: GET /upload-url → PUT photo to S3 → POST /scan {key, kind}
 // Gifts: POST /gifts {gifts: [...]}, GET /gifts
 import { FAKE_SCAN_RESULT } from './fakeData'
+import { fetchAuthSession } from 'aws-amplify/auth'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 const FAMILY = import.meta.env.VITE_FAMILY_ID || ''
@@ -16,12 +17,19 @@ export const usingApi = Boolean(API_URL)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const withFamily = (q = {}) => new URLSearchParams(FAMILY ? { ...q, familyId: FAMILY } : q).toString()
 
+async function authHeader() {
+  try {
+    const t = (await fetchAuthSession()).tokens?.idToken?.toString()
+    return t ? { Authorization: t } : {}
+  } catch { return {} }
+}
+
 async function call(path, { method = 'GET', body, query } = {}) {
   let res
   try {
     res = await fetch(`${API_URL}/${path}?${withFamily(query)}`, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(await authHeader()) },
       body: body ? JSON.stringify(FAMILY ? { familyId: FAMILY, ...body } : body) : undefined,
     })
   } catch {
