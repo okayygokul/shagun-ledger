@@ -25,8 +25,14 @@ export default function Review({ envelopes, photo, onSaved, onScanAgain }) {
   const update = (i, key, value) =>
     setItems((list) => list.map((it, idx) => (idx === i ? { ...it, [key]: value } : it)))
 
+  // a field is "unsure" if its confidence is low or the AI listed it in checks.low_confidence
+  const conf = (it, key) => {
+    const c = it.confidence?.[key]
+    if (it.checks?.low_confidence?.includes(key)) return Math.min(c ?? 0.5, LOW_CONFIDENCE - 0.01)
+    return c
+  }
   const needsCheck = items.reduce(
-    (n, it) => n + Object.values(it.confidence || {}).filter((c) => c < LOW_CONFIDENCE).length,
+    (n, it) => n + ['name', 'place', 'amount'].filter((k) => conf(it, k) < LOW_CONFIDENCE).length,
     0,
   )
 
@@ -99,15 +105,23 @@ export default function Review({ envelopes, photo, onSaved, onScanAgain }) {
               </p>
             </div>
 
+            {it.checks?.issues?.length > 0 && (
+              <ul className="mx-5 mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                {it.checks.issues.map((msg) => (
+                  <li key={msg}>⚠ {msg}</li>
+                ))}
+              </ul>
+            )}
+
             <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <Field label="Name" value={it.name} confidence={it.confidence?.name} onChange={(v) => update(i, 'name', v)} />
-              <Field label="Place" value={it.place} confidence={it.confidence?.place} onChange={(v) => update(i, 'place', v)} />
+              <Field label="Name" value={it.name} confidence={conf(it, 'name')} onChange={(v) => update(i, 'name', v)} />
+              <Field label="Place" value={it.place} confidence={conf(it, 'place')} onChange={(v) => update(i, 'place', v)} />
               <Field
                 label="Amount (₹)"
                 type="number"
                 big
                 value={it.amount}
-                confidence={it.confidence?.amount}
+                confidence={conf(it, 'amount')}
                 onChange={(v) => update(i, 'amount', v)}
                 hint={it.amount_words ? `written as “${it.amount_words}”` : undefined}
               />

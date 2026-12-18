@@ -23,11 +23,15 @@ npm run dev        # open the link it prints; use phone size in browser dev tool
 - **Review** – one card per envelope; fields with confidence < 0.7 are yellow; all fields editable; Save
 - **Ledger** – all gifts with total and search (name, native name, place, event, amount)
 
-## Fake data vs. real backend
-Right now everything uses fake data (`src/fakeData.js`). All backend calls are in `src/api.js`.
-When Gokul sends the API URL, create `frontend/.env.local` (not committed) with:
+## Connecting to the backend
+All backend calls are in `src/api.js` and follow `ai/README.md` (`extract.handler`).
+Create `frontend/.env.local` (git-ignored, never pushed):
 ```
-VITE_API_URL=https://xxxx.execute-api.ap-south-1.amazonaws.com
+VITE_API_URL=https://6r2xclbth8.execute-api.us-east-1.amazonaws.com/Prod
+VITE_SCAN_PATH=scan
 ```
-and adjust the paths in `src/api.js` (`/scan`, `/gifts`) to match his endpoints.
-Saved gifts are kept in the browser (localStorage) until the backend is connected.
+- Scan sends `POST {VITE_API_URL}/{VITE_SCAN_PATH}` with `{image: data-URL JPEG (resized to 1600 px), kind: "envelope", mime_type}`.
+- The Lambda must return CORS headers (extract.handler already does).
+- Review highlights fields under 0.7 confidence or listed in `checks.low_confidence`, and shows `checks.issues`.
+- Saved gifts stay in the browser until a gifts endpoint exists (`VITE_GIFTS_PATH`).
+- Without `VITE_API_URL` the app runs in demo mode with sample data.

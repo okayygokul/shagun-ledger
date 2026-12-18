@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { scanEnvelope } from '../api'
+import { scanEnvelope, usingApi } from '../api'
+import { FAKE_SCAN_RESULT } from '../fakeData'
 import { rupees } from '../format'
 import FamilyScene from '../components/FamilyScene'
 import useIsDesktop from '../useIsDesktop'
@@ -26,7 +27,8 @@ export default function Scan({ onScanned, recent = [] }) {
     setBusy(true)
     try {
       const result = await scanEnvelope(file)
-      onScanned(result.envelopes || [], url)
+      if (!result.envelopes?.length) throw new Error('No envelope found in this photo. Try a closer, clearer photo.')
+      onScanned(result.envelopes, url)
     } catch (err) {
       setError(err.message || 'Something went wrong')
     } finally {
@@ -168,7 +170,21 @@ export default function Scan({ onScanned, recent = [] }) {
             </button>
           </div>
 
-          {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {error && (
+            <div className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              <p>{error}</p>
+              <button
+                onClick={() => onScanned(structuredClone(FAKE_SCAN_RESULT).envelopes, preview)}
+                className="mt-2 font-semibold text-maroon-700 underline"
+              >
+                Use a sample envelope instead
+              </button>
+            </div>
+          )}
+          <p className="mt-4 flex items-center justify-center gap-2 text-xs text-stone-500">
+            <span className={`h-2 w-2 rounded-full ${usingApi ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+            {usingApi ? 'Live AI reader (AWS + Gemini)' : 'Demo mode: sample data, no server'}
+          </p>
         </div>
       </section>
 
