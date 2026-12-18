@@ -83,6 +83,21 @@ CANONICAL_SPELLINGS = {
     **dict.fromkeys(["nayar", "naayar", "nayer"], "nair"),
 }
 
+# Family / caste surnames shared by many unrelated households. An entry that is only one of
+# these ("Sharma ji", "Nair") can never be an automatic match. "Babu", "Kumar" etc. are left
+# out on purpose: in Kerala they are given names (see group 6 in name_rules.md).
+FAMILY_SURNAMES = {
+    # Kerala / South
+    "nair", "menon", "pillai", "kurup", "panicker", "nambiar", "warrier", "namboothiri", "iyer",
+    "iyengar", "reddy", "rao", "naidu", "shetty", "hegde", "gowda", "kurian", "varghese",
+    # North / West
+    "sharma", "verma", "varma", "gupta", "singh", "agarwal", "aggarwal", "jain", "mehta", "shah",
+    "patel", "mishra", "pandey", "tiwari", "yadav", "chauhan", "joshi", "chopra", "kapoor",
+    "malhotra", "saxena", "srivastava", "trivedi", "dubey", "chaturvedi", "bhatt", "desai",
+    "kulkarni", "deshpande", "patil", "iyer", "das", "bose", "ghosh", "mukherjee", "banerjee",
+    "chatterjee",
+}
+
 KNOWN_FIRST_NAMES = {
     "ramesh", "suresh", "sreekumari", "sreekumar", "lathika", "latha", "gopalakrishnan", "anil",
     "sunil", "thomas", "meenakshi", "vijay", "unnikrishnan", "pushpa", "sasidharan", "ammini",
@@ -441,9 +456,14 @@ def compare(a: dict, b: dict) -> tuple[int, list[str]]:
     # 4. single-word entries ("Ramesh Uncle") are weak evidence on their own
     exact = score >= 100 and not (extra_full or extra_init or expanded)
     weak = len(a["tokens"]) == 1 and not a["initials"] and not exact
+    # "Sharma ji" vs "Anil Sharma": the one word only matches the ledger surname. Many
+    # families share a surname, so this can never be an automatic match.
+    surname_only = (weak and len(b["tokens"]) >= 2 and a["tokens"][0] in FAMILY_SURNAMES
+                    and 0 not in used_b)
     return round(max(0.0, min(100.0, score))), notes + (["entry has only one name word"] if weak else []) \
+        + (["only the surname matches (many families share it)"] if surname_only else []) \
         + (["__expanded__"] if expanded else []) + (["__weak__"] if weak else []) + \
-        (["__exact__"] if exact else [])
+        (["__exact__"] if exact else []) + (["__surname_only__"] if surname_only else [])
 
 
 def _place_relation(pa: str | None, pb: str | None) -> str:
@@ -473,6 +493,8 @@ def score_pair(a: dict, b: dict) -> tuple[int, list[str]]:
         notes.append("initials are only trusted when surname and place both match")
     if "__weak__" in flags and place != "same":
         score = min(score, MATCH_AT - 1)
+    if "__surname_only__" in flags:
+        score = min(score, MATCH_AT - 1)  # ask, even when the place agrees
     return max(0, score), notes
 
 

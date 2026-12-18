@@ -271,3 +271,31 @@ def test_handler_bad_requests(event):
 
 def test_handler_options():
     assert handler({"httpMethod": "OPTIONS"})["statusCode"] == 200
+
+
+# --- surname-only entries ("Sharma ji") must ask, never auto-match -------------------
+
+SURNAME_LEDGER = [{"person_id": "p1", "name": "Ramesh Nair", "place": "Kollam"},
+                  {"person_id": "p2", "name": "Anil Sharma", "place": "Delhi"}]
+
+
+@pytest.mark.parametrize("entry", [
+    {"name": "Sharma Ji", "name_native": "शर्मा जी", "place": "Delhi"},
+    {"name": "Sharmaji", "place": "Delhi"},
+    {"name": "Nair", "place": "Kollam"},
+])
+def test_surname_only_asks_even_with_same_place(entry):
+    r = match(entry, SURNAME_LEDGER)
+    assert r["decision"] == "ask"
+    assert r["question"]
+    assert "surname" in r["reason"]
+
+
+def test_given_name_with_kin_word_still_matches():
+    r = match({"name": "Rameshettan", "name_native": "രമേശേട്ടൻ", "place": "Kollam"}, SURNAME_LEDGER)
+    assert r["decision"] == "match" and r["person_id"] == "p1"
+
+
+def test_full_name_still_matches():
+    r = match({"name": "Anil Sharma", "place": "Delhi"}, SURNAME_LEDGER)
+    assert r["decision"] == "match" and r["person_id"] == "p2"
