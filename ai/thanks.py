@@ -180,15 +180,8 @@ def _usable(msg: dict, lang: str, amount: int | None, include_amount: bool) -> b
 # --------------------------------------------------------------------------- Gemini
 
 def _generate_text(prompt: str, schema: dict, temperature: float = 0.8) -> dict:
-    """Text-only Gemini call returning JSON, with the same fallback and retries as extract.py."""
-    from google.genai import types
-
-    config = types.GenerateContentConfig(
-        temperature=temperature,
-        response_mime_type="application/json",
-        response_json_schema=schema,
-    )
-    return call_gemini([prompt], config)
+    """Text-only Gemini call returning JSON, with the same fallback, timeout and retries as extract.py."""
+    return call_gemini([prompt], schema, temperature=temperature)
 
 
 def _giver_payload(i: int, entry: dict, lang: str, include_amount: bool) -> dict:

@@ -349,3 +349,63 @@ def test_only_404s_give_up_without_sleeping(monkeypatch, no_sleep):
     with pytest.raises(extract.ExtractionError):
         extract._generate(JPEG, "image/jpeg", "p", {})
     assert no_sleep == []
+
+
+class _TimeoutErr(Exception):
+    pass
+
+
+def test_slow_model_times_out_and_next_model_answers(monkeypatch, no_sleep):
+    calls = []
+
+    class Models:
+        def generate_content(self, model, **kw):
+            calls.append(model)
+            if len(calls) == 1:
+                raise _TimeoutErr("Read timed out")
+            return mock.Mock(text='{"envelopes": []}')
+
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(extract, "_client", mock.Mock(models=Models()))
+    assert extract._generate(JPEG, "image/jpeg", "p", {}) == {"envelopes": []}
+    assert calls == extract.DEFAULT_MODELS[:2]
+    assert no_sleep == []
+
+
+def test_every_call_has_timeout_and_low_thinking(monkeypatch):
+    configs = []
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            configs.append(config)
+            return mock.Mock(text='{"envelopes": []}')
+
+    monkeypatch.setattr(extract, "_use_thinking", True)
+    monkeypatch.setattr(extract, "_client", mock.Mock(models=Models()))
+    extract._generate(JPEG, "image/jpeg", "p", {})
+    cfg = configs[0]
+    assert cfg.http_options.timeout == int(extract.CALL_TIMEOUT * 1000)
+    assert extract.CALL_TIMEOUT >= 10  # Gemini rejects deadlines under 10 s
+    assert str(cfg.thinking_config.thinking_level).upper().endswith("LOW")
+
+
+def test_model_without_thinking_support_is_retried_without_it(monkeypatch):
+    configs = []
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            configs.append(config)
+            if config.thinking_config is not None:
+                raise _CodeErr("400 INVALID_ARGUMENT thinking_level is not supported", 400)
+            return mock.Mock(text='{"envelopes": []}')
+
+    monkeypatch.setattr(extract, "_use_thinking", True)
+    monkeypatch.setattr(extract, "_client", mock.Mock(models=Models()))
+    assert extract._generate(JPEG, "image/jpeg", "p", {}) == {"envelopes": []}
+    assert len(configs) == 2 and configs[1].thinking_config is None
+
+
+def test_invite_prompt_builds_host_family_from_parents():
+    p = extract.INVITE_PROMPT
+    assert "D/O" in p and "S/O" in p
+    assert "bride's father's surname" in p and "Naicker family" in p
