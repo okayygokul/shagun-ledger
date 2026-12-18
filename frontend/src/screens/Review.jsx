@@ -2,10 +2,13 @@ import { useState } from 'react'
 import Field from '../components/Field'
 import { saveGifts } from '../api'
 import { LOW_CONFIDENCE, SCRIPT_NAMES, rupees } from '../format'
+import { findSamePerson } from '../match'
 
-export default function Review({ envelopes, photo, onSaved, onScanAgain }) {
+export default function Review({ envelopes, photo, ledger = [], onSaved, onScanAgain }) {
   const [items, setItems] = useState(() => envelopes.map((e) => ({ ...e })))
   const [occasion, setOccasion] = useState('')
+  const [same, setSame] = useState({}) // index -> true (same person) / false (new person)
+  const candidates = items.map((it) => findSamePerson(it, ledger))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -40,7 +43,8 @@ export default function Review({ envelopes, photo, onSaved, onScanAgain }) {
     setSaving(true)
     setError('')
     const today = new Date().toISOString().slice(0, 10)
-    const gifts = items.map((it) => ({
+    const gifts = items.map((it, i) => ({
+      ...(same[i] && candidates[i] ? { person: candidates[i].name, person_place: candidates[i].place } : {}),
       id: crypto.randomUUID(),
       name: it.name,
       name_native: it.name_native,
@@ -104,6 +108,27 @@ export default function Review({ envelopes, photo, onSaved, onScanAgain }) {
                 {rupees(it.amount)}
               </p>
             </div>
+
+            {candidates[i] && (
+              <div className={`mx-5 mt-4 rounded-2xl border-2 p-4 transition ${same[i] === undefined ? 'border-gold-400 bg-gold-100' : same[i] ? 'border-emerald-300 bg-emerald-50' : 'border-stone-200 bg-stone-50'}`}>
+                <p className="font-display text-lg font-bold text-maroon-800">Same person?</p>
+                <p className="text-sm text-stone-700">
+                  Is <b>{it.name}</b>{it.place ? ` (${it.place})` : ''} the same as <b>{candidates[i].name}, {candidates[i].place}</b>, who
+                  gave {rupees(candidates[i].gifts[0].amount)} at {candidates[i].gifts[0].event}?
+                </p>
+                {same[i] === undefined ? (
+                  <div className="mt-3 flex gap-2">
+                    <button onClick={() => setSame((s) => ({ ...s, [i]: true }))} className="flex-1 rounded-xl bg-emerald-600 py-2 font-semibold text-white hover:bg-emerald-700">✓ Yes, same</button>
+                    <button onClick={() => setSame((s) => ({ ...s, [i]: false }))} className="flex-1 rounded-xl border border-stone-300 bg-white py-2 font-semibold text-stone-700 hover:bg-stone-100">No, new person</button>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm font-semibold text-stone-600">
+                    {same[i] ? '✓ Linked to their family timeline.' : 'Saved as a new person.'}{' '}
+                    <button className="underline" onClick={() => setSame((s) => ({ ...s, [i]: undefined }))}>change</button>
+                  </p>
+                )}
+              </div>
+            )}
 
             {it.checks?.issues?.length > 0 && (
               <ul className="mx-5 mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">

@@ -22,3 +22,20 @@ export const FAKE_LEDGER = [
   { id: 'g4', name: 'Lakshmi Menon', name_native: 'ലക്ഷ്മി മേനോൻ', place: 'Thrissur', amount: 501, message: '', event: 'Housewarming', date: '2025-06-08' },
   { id: 'g5', name: 'Muthu Selvam', name_native: 'முத்து செல்வம்', place: 'Madurai', amount: 1101, message: 'Vazhthukkal', event: 'Housewarming', date: '2025-06-08' },
 ]
+
+// What WE gave to other families (the other half of the timeline).
+export const FAKE_GIVEN = [
+  { id: 'o1', name: 'Ramesh Nair', place: 'Kollam', amount: 1001, event: 'Ramesh’s son’s naming ceremony', date: '2019-03-10' },
+  { id: 'o2', name: 'Ramesh Nair', place: 'Kollam', amount: 1501, event: 'Ramesh’s housewarming', date: '2022-08-21' },
+  { id: 'o3', name: 'Sreedevi Pillai', place: 'Kottayam', amount: 1001, event: 'Sreedevi’s daughter’s wedding', date: '2023-01-15' },
+  { id: 'o4', name: 'Rajesh Kumar', place: 'Delhi', amount: 2100, event: 'Rajesh’s wedding', date: '2021-11-28' },
+]
+
+// What the AI returns for a wedding invite card (ai/README.md format).
+export const FAKE_INVITE = {
+  couple: 'Meera & Arjun',
+  host_family: 'Nair family',
+  date: '2027-01-24',
+  venue: 'Kollam',
+  confidence: { couple: 0.95, host_family: 0.9, date: 0.92, venue: 0.88 },
+}

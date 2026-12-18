@@ -16,7 +16,7 @@ function hash(s = '') {
   return Math.abs(h)
 }
 
-export default function Ledger({ gifts }) {
+export default function Ledger({ gifts, onOpen }) {
   const [q, setQ] = useState('')
 
   const filtered = useMemo(() => {
@@ -106,7 +106,9 @@ export default function Ledger({ gifts }) {
               {list.map((g) => (
                 <li
                   key={g.id}
-                  className="paper group flex items-center gap-4 rounded-2xl p-4 transition duration-300 hover:-translate-y-1 hover:rotate-[-0.4deg]"
+                  onClick={() => onOpen?.(g)}
+                  title="Open this family's timeline"
+                  className="paper group cursor-pointer flex items-center gap-4 rounded-2xl p-4 transition duration-300 hover:-translate-y-1 hover:rotate-[-0.4deg]"
                 >
                   <div
                     className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${
