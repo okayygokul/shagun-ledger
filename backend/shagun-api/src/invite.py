@@ -54,6 +54,15 @@ def handler(event, context=None):
         elif people and (invite.get("host_family") or invite.get("couple")):
             entry = {"name": invite.get("host_family") or invite.get("couple"), "place": invite.get("venue")}
             result = rishta.match(entry, ledger_people(people))
+            # "Sharma family" / "Nair family": a surname alone fits many households, so never
+            # pick one automatically; show the candidates instead.
+            parsed = result.get("parsed") or {}
+            if (result["decision"] == "match" and len(parsed.get("tokens", [])) == 1
+                    and not parsed.get("initials") and parsed["tokens"][0] in rishta.FAMILY_SURNAMES):
+                result["decision"] = "ask"
+                who = parsed["tokens"][0].title()
+                result["question"] = f"Which {who} family is this?"
+                result["reason"] = (result.get("reason") or "") + "; only a family surname on the card"
         else:
             result = {"decision": "new", "score": 0, "person_id": None, "question": None, "alternatives": []}
 

@@ -115,7 +115,8 @@ Returns `201` with the saved gift (or `{"saved": [...]}` for a list), including 
 "match": {"decision": "ask", "score": 84, "person_id": "p_1a2b3c4d",
           "question": "Is R. Kumar, Kollam the same person as Ramesh Kumar, Kollam?", "reason": "..."}
 ```
-- `match` = joined that relative automatically. `new` = a new relative. `ask` = saved as a new relative,
+- `match` = joined that relative automatically. `new` = a new relative. `ask` = saved as a new relative
+  (e.g. "Sharma ji" when the ledger has "Anil Sharma": a surname alone is never merged automatically),
   but maybe the same as `person_id`: show `question`, and if the user says yes call
   `POST /households/merge {"keep": person_id, "merge": <the new gift's personId>}`.
 - You can send `personId` with a gift to put it under a relative yourself.
@@ -197,9 +198,35 @@ or `{"image": "data:image/jpeg;base64,..."}`. If the user picked the relative th
 ```
 - `match`: show the household and suggestion straight away.
 - `ask`: show `question` and the `candidates` list ("Which family is this?"). A surname alone
-  ("Nair family") is always `ask`, because many families share it.
+  ("Nair family", "Sharma family") is always `ask`, because many families share it. When the user
+  picks one, call `/invite` again with `{"invite": <the invite object>, "personId": "<their pick>"}`
+  (no AI call, instant).
 - `new`: nobody found; `household` and `suggestion` are `null`.
 Errors are the same as `/scan` (`503 AI_BUSY` → try again).
+
+## POST /thanks  (thank-you message for a gift)
+Hari's `thanks.py`: a short, warm WhatsApp-style message in the giver's own language (Malayalam,
+Hindi or English) plus an English version. **The amount is never sent to the AI** unless you set
+`"include_amount": true`.
+
+Body, one of:
+```json
+{"giftId": "2026-12-18T15:30:00Z#a1b2c3d4", "couple": "Anu & Vishnu"}
+{"personId": "p_1a2b3c4d", "couple": "Anu & Vishnu"}
+{"envelope": {"name": "Rameshettan", "name_native": "രമേശേട്ടൻ", "script": "ml"}, "couple": "Anu & Vishnu", "host_family": "Nair family"}
+{"envelopes": [{...}, {...}], "couple": "Anu & Vishnu"}
+```
+`giftId` = a saved gift; `personId` = that relative's latest gift to us. Optional: `"language"`
+(`"ml"`, `"hi"`, `"en"`), `"sender"` (sign-off name, default the couple), `"address_as"` inside the
+envelope (e.g. `"Rameshettan"`).
+
+Response (one message; `envelopes` gives `{"messages": [...]}` in the same order):
+```json
+{"text": "പ്രിയ രമേശേട്ടാ, ...", "text_en": "Dear Rameshettan, thank you so much ...",
+ "language": "ml", "to": "Rameshettan", "source": "gemini"}
+```
+If Gemini is busy you still get a message, with `"source": "template"`, within ~22 s.
+Show `text` with a Copy / WhatsApp button: `https://wa.me/?text=` + `encodeURIComponent(text)`.
 
 ## Login (when the backend is switched to `CognitoLogin`)
 Gokul's deploy prints `UserPoolId` and `UserPoolClientId`. Put them in `frontend/.env.local`:

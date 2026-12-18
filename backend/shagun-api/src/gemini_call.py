@@ -2,7 +2,8 @@
 
 API Gateway gives up after 29 seconds ("Endpoint request timed out"), and Gemini's free tier
 often answers 503 "high demand" or 429 "quota". This module replaces extract.py's
-_generate() (Hari's file is NOT edited) with one that:
+_generate() and call_gemini() (Hari's files are NOT edited; thanks.py's copy of call_gemini too)
+with one that:
 
   * tries several models, moving to the next one when a model is busy, rate-limited or slow,
   * waits a little between tries (backoff),
@@ -11,21 +12,22 @@ _generate() (Hari's file is NOT edited) with one that:
     return a clear "try again" error instead of timing out.
 
 Use: gemini_call.install(seconds) at the start of each request.
+
+Why not just use extract.py's own retries? They allow 30 s per try and several rounds, which is
+right for the command line but far past API Gateway's 29 s limit.
 """
 
 import os
 import random
+import sys
 import time
 
 import extract
 
-# Fastest / least busy first. GEMINI_MODEL (Lambda env var) is tried before these.
-FALLBACK_MODELS = [
-    "gemini-3.8-flash",       # best quality Flash
-    "gemini-3.5-flash-lite",  # faster, usually less busy
-    "gemini-3.6-flash",       # previous Flash
-    "gemini-3.1-flash-lite",
-]
+# Hari's model list from extract.py first, then one extra fallback. GEMINI_MODEL (Lambda env var)
+# is tried before all of them. A model that answers 404 is skipped automatically.
+FALLBACK_MODELS = list(dict.fromkeys(list(getattr(extract, "DEFAULT_MODELS", [])) + [
+    "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]))
 # Gemini refuses any per-request deadline under 10 s ("Minimum allowed deadline is 10s"),
 # so every try gets at least MIN_CALL seconds. With a ~24 s budget that is 2 slow tries,
 # or more when Gemini answers "busy" quickly.
@@ -45,10 +47,13 @@ _use_thinking = True   # turned off if a model rejects the thinking setting
 
 
 def install(seconds):
-    """Start a new time budget and plug our call into extract.py."""
+    """Start a new time budget and plug our call into extract.py (and thanks.py if loaded)."""
     global _deadline
     _deadline = time.monotonic() + seconds
     extract._generate = generate
+    extract.call_gemini = call
+    if "thanks" in sys.modules:
+        sys.modules["thanks"].call_gemini = call
 
 
 def models():
@@ -70,11 +75,11 @@ def _is_timeout(err):
     return "timeout" in name or "timed out" in str(err).lower()
 
 
-def _config(schema, timeout_s):
+def _config(schema, timeout_s, temperature=0):
     from google.genai import types
 
     kwargs = dict(
-        temperature=0,
+        temperature=temperature,
         response_mime_type="application/json",
         response_json_schema=schema,
         http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
@@ -87,12 +92,18 @@ def _config(schema, timeout_s):
 
 def generate(image_bytes, mime_type, prompt, schema):
     """Drop-in replacement for extract._generate (same arguments, returns a dict)."""
-    global _use_thinking
     from google.genai import types
+
+    contents = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt]
+    return call(contents, schema, temperature=0)
+
+
+def call(contents, schema, temperature=0):
+    """Drop-in replacement for extract.call_gemini (same arguments, returns a dict)."""
+    global _use_thinking
 
     client = extract._get_client()
     deadline = _deadline or time.monotonic() + 24
-    contents = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt]
     errors, attempt = [], 0
 
     while True:
@@ -108,7 +119,7 @@ def generate(image_bytes, mime_type, prompt, schema):
         started = time.monotonic()
         try:
             resp = client.models.generate_content(model=model, contents=contents,
-                                                  config=_config(schema, timeout))
+                                                  config=_config(schema, timeout, temperature))
             print(f"gemini ok model={model} attempt={attempt} {time.monotonic() - started:.1f}s")
             return extract._parse_json(resp.text or "")
         except extract.ExtractionError as err:  # bad JSON from this model: try another

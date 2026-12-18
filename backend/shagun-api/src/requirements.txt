@@ -1,3 +1,4 @@
-# boto3 is already in the Lambda runtime.
-google-genai>=2.30,<4   # extract.py (Gemini)
-rapidfuzz>=3.9          # match.py (same relative, different spellings)
+# Runtime for extract.py
+google-genai>=2.30,<4
+# Runtime for match.py (RishtaResolve name matcher)
+rapidfuzz>=3.9

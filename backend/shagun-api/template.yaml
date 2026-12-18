@@ -242,6 +242,25 @@ Resources:
             Path: /invite
             Method: post
 
+  ThanksFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: thanks_api.handler
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          GEMINI_API_KEY: !Ref GeminiApiKey
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GiftsTable
+      Events:
+        Thanks:
+          Type: Api
+          Properties:
+            Path: /thanks
+            Method: post
+
 Outputs:
   ApiUrl:
     Description: Base URL for the frontend (add upload-url, gifts, scan)

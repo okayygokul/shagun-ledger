@@ -36,6 +36,12 @@ DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash
 RETRY_CODES = {408, 429, 500, 502, 503, 504}
 RETRY_ROUNDS = int(os.environ.get("GEMINI_RETRY_ROUNDS", "3"))  # passes over the model list
 RETRY_BASE_DELAY = float(os.environ.get("GEMINI_RETRY_DELAY", "2"))  # seconds, doubles each round
+# Hard limit for one request. Without it a stuck model could hang for 10 minutes.
+# Gemini refuses deadlines under 10 s. A normal read takes 3-8 s with low thinking.
+CALL_TIMEOUT = max(10.5, float(os.environ.get("GEMINI_CALL_TIMEOUT", "30")))
+# Reading a card needs little reasoning; LOW thinking makes Gemini 3.x much faster.
+THINKING_LEVEL = os.environ.get("GEMINI_THINKING", "LOW")
+_use_thinking = bool(THINKING_LEVEL)
 LOW_CONFIDENCE = 0.7
 MAX_IMAGE_BYTES = 7 * 1024 * 1024  # keep well under Gemini's inline 20 MB limit
 
@@ -63,7 +69,11 @@ If the image contains no gift envelope or gift entry, return {"envelopes": []}."
 INVITE_PROMPT = """You are reading an Indian wedding invitation card (may be Malayalam, Hindi or English).
 Extract:
 - couple: the bride and groom's first names as "Bride & Groom" in English letters.
-- host_family: the family inviting guests (e.g. "Nair family"), in English letters.
+- host_family: the family inviting guests (e.g. "Nair family"), in English letters. If the card
+  names no family but lists parents ("D/O Sri. K. Vinayagam Naicker", "S/O Mr. Ramesh Nair",
+  "son of ..."), use the bride's father's surname + " family" (e.g. "Naicker family"). If the
+  bride's parents are not given, use the groom's father's surname. If no surname is clear, use
+  the father's full name + " family". Only use null when no family or parent is named at all.
 - date: the wedding (muhurtham) date as YYYY-MM-DD. If the year is missing, use the next
   occurrence after today. null if no date.
 - venue: the venue name and town, in English letters.
@@ -150,14 +160,34 @@ def _err_code(err) -> int | None:
         return None
 
 
-def call_gemini(contents, config) -> dict:
-    """Run one generate_content request with model fallback and backoff retries.
+def _is_timeout(err) -> bool:
+    return "timeout" in type(err).__name__.lower() or "timed out" in str(err).lower()
 
-    Each round tries every model once. A retired model (404) is dropped for the rest of the
-    call. If all models are busy (503 / 429 / 5xx) the next round starts after a backoff of
-    RETRY_BASE_DELAY, doubling each round, with a little jitter. A bad key fails at once.
-    Shared by extract.py and thanks.py.
+
+def _config(schema: dict, temperature: float):
+    from google.genai import types
+
+    kwargs = dict(
+        temperature=temperature,
+        response_mime_type="application/json",
+        response_json_schema=schema,
+        http_options=types.HttpOptions(timeout=int(CALL_TIMEOUT * 1000)),
+    )
+    if _use_thinking:
+        kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=THINKING_LEVEL)
+    return types.GenerateContentConfig(**kwargs)
+
+
+def call_gemini(contents, schema: dict, temperature: float = 0) -> dict:
+    """Run one generate_content request with model fallback, timeouts and backoff retries.
+
+    Every request has a CALL_TIMEOUT limit and low "thinking". Each round tries every model
+    once. A slow (timed-out) or busy (503 / 429 / 5xx) model counts as busy. A retired model
+    (404) is dropped for the rest of the call. If every model was busy, the next round starts
+    after a backoff of RETRY_BASE_DELAY, doubling each round, with a little jitter. A bad key
+    fails at once. Shared by extract.py and thanks.py.
     """
+    global _use_thinking
     client = _get_client()
     models = _models()
     last_err = None
@@ -167,22 +197,30 @@ def call_gemini(contents, config) -> dict:
             logger.warning("All Gemini models busy, retrying in %.1fs (round %d)", delay, rnd + 1)
             time.sleep(delay)
         retryable = False
-        for model in list(models):
+        i = 0
+        while i < len(models):
+            model = models[i]
             try:
-                resp = client.models.generate_content(model=model, contents=contents, config=config)
+                resp = client.models.generate_content(
+                    model=model, contents=contents, config=_config(schema, temperature))
                 return _parse_json(resp.text or "")
             except ExtractionError:
                 raise
             except Exception as err:  # SDK raises several error classes
-                code = _err_code(err)
-                if code in (401, 403) or "API_KEY_INVALID" in str(err):
+                code, msg = _err_code(err), str(err)
+                if code in (401, 403) or "API_KEY_INVALID" in msg:
                     raise ExtractionError("Gemini rejected the API key (check GEMINI_API_KEY)") from err
-                logger.warning("Gemini model %s failed: %s", model, err)
+                if code == 400 and "think" in msg.lower() and _use_thinking:
+                    _use_thinking = False  # model doesn't take thinking_level: same model again
+                    continue
+                logger.warning("Gemini model %s failed: %s", model,
+                               "timed out" if _is_timeout(err) else msg[:300])
                 last_err = err
-                if code in RETRY_CODES or code is None:
+                if _is_timeout(err) or code in RETRY_CODES or code is None:
                     retryable = True
+                    i += 1
                 else:
-                    models.remove(model)  # 404 / 400: no point asking this model again
+                    models.pop(i)  # 404 / 400: no point asking this model again
         if not retryable or not models:
             break
     raise ExtractionError(f"All Gemini models failed: {last_err}")
@@ -192,13 +230,8 @@ def _generate(image_bytes: bytes, mime_type: str, prompt: str, schema: dict) -> 
     """Send one image + prompt to Gemini and return the parsed JSON."""
     from google.genai import types
 
-    config = types.GenerateContentConfig(
-        temperature=0,
-        response_mime_type="application/json",
-        response_json_schema=schema,
-    )
     contents = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt]
-    return call_gemini(contents, config)
+    return call_gemini(contents, schema, temperature=0)
 
 
 def _parse_json(text: str) -> dict:
