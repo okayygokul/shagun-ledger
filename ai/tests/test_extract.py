@@ -182,6 +182,19 @@ def test_missing_api_key(monkeypatch):
         extract._get_client()
 
 
+@pytest.fixture
+def no_sleep(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(extract.time, "sleep", sleeps.append)
+    return sleeps
+
+
+class _CodeErr(Exception):
+    def __init__(self, msg, code):
+        super().__init__(msg)
+        self.code = code
+
+
 def test_model_fallback(monkeypatch):
     calls = []
 
@@ -198,7 +211,7 @@ def test_model_fallback(monkeypatch):
     assert calls == ["my-model", extract.DEFAULT_MODELS[0]]
 
 
-def test_all_models_fail(monkeypatch):
+def test_all_models_fail(monkeypatch, no_sleep):
     class Models:
         def generate_content(self, **kw):
             raise RuntimeError("down")
@@ -281,3 +294,58 @@ def test_cli(tmp_path, capsys):
     with fake_gemini({"envelopes": [GOOD]}):
         assert extract.main([str(photo)]) == 0
     assert json.loads(capsys.readouterr().out)["envelopes"][0]["amount"] == 2001
+
+
+def test_default_models_have_no_alias_names():
+    # "gemini-flash-latest" returned 404 on the v1 API; keep to concrete model names.
+    assert "gemini-flash-latest" not in extract.DEFAULT_MODELS
+    assert all(m.startswith("gemini-") and m[7].isdigit() for m in extract.DEFAULT_MODELS)
+
+
+def test_busy_models_retry_with_backoff(monkeypatch, no_sleep):
+    calls = []
+    n_models = len(extract.DEFAULT_MODELS)
+
+    class Models:
+        def generate_content(self, model, **kw):
+            calls.append(model)
+            if len(calls) <= n_models:  # whole first round is busy
+                raise _CodeErr("503 UNAVAILABLE high demand", 503)
+            return mock.Mock(text='{"envelopes": []}')
+
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setattr(extract, "_client", mock.Mock(models=Models()))
+    assert extract._generate(JPEG, "image/jpeg", "p", {}) == {"envelopes": []}
+    assert len(calls) == n_models + 1
+    assert len(no_sleep) == 1 and no_sleep[0] >= extract.RETRY_BASE_DELAY
+
+
+def test_missing_model_is_not_retried(monkeypatch, no_sleep):
+    calls = []
+
+    class Models:
+        def generate_content(self, model, **kw):
+            calls.append(model)
+            if model == "gone-model":
+                raise _CodeErr("404 NOT_FOUND", 404)
+            raise _CodeErr("503 UNAVAILABLE", 503)
+
+    monkeypatch.setenv("GEMINI_MODEL", "gone-model")
+    monkeypatch.setattr(extract, "RETRY_ROUNDS", 3)
+    monkeypatch.setattr(extract, "_client", mock.Mock(models=Models()))
+    with pytest.raises(extract.ExtractionError, match="All Gemini models failed"):
+        extract._generate(JPEG, "image/jpeg", "p", {})
+    assert calls.count("gone-model") == 1
+    assert calls.count(extract.DEFAULT_MODELS[0]) == 3
+    assert len(no_sleep) == 2
+
+
+def test_only_404s_give_up_without_sleeping(monkeypatch, no_sleep):
+    class Models:
+        def generate_content(self, model, **kw):
+            raise _CodeErr("404 NOT_FOUND", 404)
+
+    monkeypatch.setattr(extract, "_client", mock.Mock(models=Models()))
+    with pytest.raises(extract.ExtractionError):
+        extract._generate(JPEG, "image/jpeg", "p", {})
+    assert no_sleep == []

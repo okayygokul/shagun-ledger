@@ -30,7 +30,7 @@ import logging
 import re
 import sys
 
-from extract import ExtractionError, _get_client, _models, _parse_json
+from extract import ExtractionError, call_gemini
 
 logger = logging.getLogger(__name__)
 
@@ -180,28 +180,15 @@ def _usable(msg: dict, lang: str, amount: int | None, include_amount: bool) -> b
 # --------------------------------------------------------------------------- Gemini
 
 def _generate_text(prompt: str, schema: dict, temperature: float = 0.8) -> dict:
-    """Text-only Gemini call returning JSON, with the same model fallback as extract.py."""
+    """Text-only Gemini call returning JSON, with the same fallback and retries as extract.py."""
     from google.genai import types
 
-    client = _get_client()
     config = types.GenerateContentConfig(
         temperature=temperature,
         response_mime_type="application/json",
         response_json_schema=schema,
     )
-    last_err = None
-    for model in _models():
-        try:
-            resp = client.models.generate_content(model=model, contents=[prompt], config=config)
-            return _parse_json(resp.text or "")
-        except ExtractionError:
-            raise
-        except Exception as err:  # SDK raises several error classes; try next model
-            if getattr(err, "code", None) in (401, 403) or "API_KEY_INVALID" in str(err):
-                raise ExtractionError("Gemini rejected the API key (check GEMINI_API_KEY)") from err
-            logger.warning("Gemini model %s failed: %s", model, err)
-            last_err = err
-    raise ExtractionError(f"All Gemini models failed: {last_err}")
+    return call_gemini([prompt], config)
 
 
 def _giver_payload(i: int, entry: dict, lang: str, include_amount: bool) -> dict:

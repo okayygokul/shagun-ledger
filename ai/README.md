@@ -29,9 +29,11 @@ python extract.py envelope.jpg   # read a real photo
 python extract.py invite.jpg --invite
 ```
 
-`GEMINI_MODEL` overrides the model (default `gemini-3.8-flash`). If a model fails with a
-quota or not-found error, the next one in `DEFAULT_MODELS` is tried automatically. A bad API key
-stops straight away.
+`GEMINI_MODEL` overrides the model (default `gemini-3.8-flash`, then `gemini-3.5-flash-lite`,
+then `gemini-3.6-flash`). If a model fails, the next one in `DEFAULT_MODELS` is tried. If every
+model is busy (503 / 429 / 5xx), the whole list is retried after a backoff of 2 s, then 4 s
+(`GEMINI_RETRY_ROUNDS`, default 3; `GEMINI_RETRY_DELAY`, default 2). A model that answers 404 is
+not asked again. A bad API key stops straight away. `thanks.py` shares the same logic.
 
 ## Output
 
@@ -117,7 +119,8 @@ for Thomas Kurian get learned).
 - `decision`: `match` (score ≥ 90, merge automatically), `ask` (70–89, show `question`), `new` (< 70).
 - A different place caps the score at 89 (never auto-merged). Initials ("R. Kumar", "VK Gupta") count
   fully only when surname **and** place match. A single word ("Ramesh Uncle") matches automatically only
-  with the same place. Two people close together (two "Babu"s) → `ask`.
+  with the same place. A family surname on its own ("Sharma ji", "Nair") is always `ask`, even with
+  the same place. Two people close together (two "Babu"s) → `ask`.
 - Kin/honorific words are stripped as words and safe endings ("Rameshettan", "Pushpaji"), never inside
   real names ("Annamma", "Ammini", "Jijo"). `parsed.removed` lists what was dropped.
 - "Jayakumar & Sheela" is credited to Jayakumar; Sheela is in `parsed.household_members`.

@@ -260,7 +260,7 @@ def test_generate_text_falls_through_models(monkeypatch):
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     ok = mock.MagicMock(text='{"messages": []}')
     client, mods = _fake_sdk([_FakeErr("quota", 429), ok])
-    with mods, mock.patch.object(thanks, "_get_client", return_value=client):
+    with mods, mock.patch.object(extract, "_get_client", return_value=client):
         assert thanks._generate_text("p", thanks.SCHEMA) == {"messages": []}
     models = [c.kwargs["model"] for c in client.models.generate_content.call_args_list]
     assert models == extract.DEFAULT_MODELS[:2]
@@ -268,7 +268,7 @@ def test_generate_text_falls_through_models(monkeypatch):
 
 def test_generate_text_bad_key_stops(monkeypatch):
     client, mods = _fake_sdk([_FakeErr("API_KEY_INVALID", 400)])
-    with mods, mock.patch.object(thanks, "_get_client", return_value=client):
+    with mods, mock.patch.object(extract, "_get_client", return_value=client):
         with pytest.raises(extract.ExtractionError, match="API key"):
             thanks._generate_text("p", thanks.SCHEMA)
     assert client.models.generate_content.call_count == 1
