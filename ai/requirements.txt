@@ -1,2 +1,4 @@
-# Runtime for extract.py (this is all the Lambda needs)
+# Runtime for extract.py
 google-genai>=2.30,<4
+# Runtime for match.py (RishtaResolve name matcher)
+rapidfuzz>=3.9

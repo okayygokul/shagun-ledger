@@ -8,9 +8,11 @@ AWS Lambda + API Gateway serve it.
 | File | What it is |
 |---|---|
 | `extract.py` | The reader: `extract_envelopes()`, `extract_invite()`, Lambda `handler()`, CLI |
+| `match.py` | RishtaResolve: `match(new_entry, ledger_people)`, Lambda `handler()`, CLI |
 | `agent.py` | Optional Strands Agents wrapper (Gemini model + the two readers as tools) |
 | `tests/test_extract.py` | 52 unit tests, Gemini mocked, no key needed |
-| `requirements.txt` | Lambda runtime deps (`google-genai` only) |
+| `tests/test_match.py` | Name-matching tests: all 15 same-person groups + look-alikes from `data/name_rules.md` |
+| `requirements.txt` | Lambda runtime deps (`google-genai`, `rapidfuzz`) |
 | `requirements-dev.txt` | Tests + Strands |
 
 ## Setup
@@ -84,6 +86,49 @@ Responses: `200` result JSON, `400` bad input, `502` Gemini failed. CORS headers
 so the frontend should resize to ~1600 px before upload (also faster and cheaper).
 
 Alternative if photos go to S3 first: call `extract_envelopes(s3_object_bytes)` from Gokul's own handler.
+
+## RishtaResolve: `match.py` (for Gokul)
+
+Recognises the same relative under different spellings: "Rameshettan, Kollam" = "R. Kumar" =
+"Ramesh Uncle" = "Ramesh Kumar (Kollam)". Follows `data/name_rules.md`. No API key, no network:
+pure Python + `rapidfuzz`, so the match Lambda only needs `match.py` + `rapidfuzz`.
+
+```python
+from match import match
+match(envelope, ledger_people)   # envelope = one item of extract.py's "envelopes", or a name string
+```
+
+`ledger_people` is a list of `{"person_id", "name", "place"?, "aliases"?: ["Rameshettan", ...]}`.
+When the user answers "yes, same person" on the Review screen, **add the envelope's name to that
+person's `aliases`**: next time it matches automatically (this is how pet names like "Kunjumon"
+for Thomas Kurian get learned).
+
+```json
+{"decision": "ask", "score": 85, "person_id": 1,
+ "candidate": {"person_id": 1, "name": "Ramesh Kumar", "place": "Kollam"},
+ "reason": "initials expanded against a matching name; initials are only trusted when surname and place both match",
+ "question": "Is R. Kumar the same person as Ramesh Kumar, Kollam?",
+ "alternatives": [{"person_id": 1, "name": "Ramesh Kumar", "place": "Kollam", "score": 85}],
+ "parsed": {"tokens": ["kumar"], "initials": ["r"], "place": null, "removed": [], "household_members": []}}
+```
+
+- `decision`: `match` (score ≥ 90, merge automatically), `ask` (70–89, show `question`), `new` (< 70).
+- A different place caps the score at 89 (never auto-merged). Initials ("R. Kumar", "VK Gupta") count
+  fully only when surname **and** place match. A single word ("Ramesh Uncle") matches automatically only
+  with the same place. Two people close together (two "Babu"s) → `ask`.
+- Kin/honorific words are stripped as words and safe endings ("Rameshettan", "Pushpaji"), never inside
+  real names ("Annamma", "Ammini", "Jijo"). `parsed.removed` lists what was dropped.
+- "Jayakumar & Sheela" is credited to Jayakumar; Sheela is in `parsed.household_members`.
+- Malayalam / Hindi script in `name_native` is transliterated when `name` is empty or not in English letters.
+
+Lambda: handler `match.handler`, 128 MB, timeout 5 s. Body (or direct-invoke event):
+
+```json
+{"entry": {"name": "R. Kumar", "place": "Kollam"}, "ledger_people": [...]}
+{"entries": [...all envelopes from one photo...], "ledger_people": [...]}   -> {"results": [...]}
+```
+
+`400` on bad input; CORS + `OPTIONS` like `extract.handler`. CLI: `python match.py "Rameshettan, Kollam" ledger.json`.
 
 ## Strands Agents (optional)
 
