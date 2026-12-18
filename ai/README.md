@@ -9,9 +9,11 @@ AWS Lambda + API Gateway serve it.
 |---|---|
 | `extract.py` | The reader: `extract_envelopes()`, `extract_invite()`, Lambda `handler()`, CLI |
 | `match.py` | RishtaResolve: `match(new_entry, ledger_people)`, Lambda `handler()`, CLI |
+| `thanks.py` | Thank-you messages: `thank()`, `thank_all()`, Lambda `handler()`, CLI |
 | `agent.py` | Optional Strands Agents wrapper (Gemini model + the two readers as tools) |
 | `tests/test_extract.py` | 52 unit tests, Gemini mocked, no key needed |
 | `tests/test_match.py` | Name-matching tests: all 15 same-person groups + look-alikes from `data/name_rules.md` |
+| `tests/test_thanks.py` | Thank-you tests: privacy, kin terms, batching, fallback, Lambda (Gemini mocked) |
 | `requirements.txt` | Lambda runtime deps (`google-genai`, `rapidfuzz`) |
 | `requirements-dev.txt` | Tests + Strands |
 
@@ -129,6 +131,46 @@ Lambda: handler `match.handler`, 128 MB, timeout 5 s. Body (or direct-invoke eve
 ```
 
 `400` on bad input; CORS + `OPTIONS` like `extract.handler`. CLI: `python match.py "Rameshettan, Kollam" ledger.json`.
+
+## Thank-you messages: `thanks.py` (for Gokul and Lakshmi Nandana)
+
+Writes a short, warm WhatsApp-length thank-you to each giver, in **their** language and script
+(from the envelope's `script`: Malayalam, Hindi or English), plus an English version. Givers are
+greeted the way the family calls them: the name as written keeps its kin word ("Rameshettan",
+"Sharma ji"), or set `address_as` on the entry to override ("Ramesh Nair" -> "Rameshettan").
+Gemini is told never to invent a relationship.
+
+**Privacy: the amount is not mentioned by default.** It is not even sent to Gemini unless
+`include_amount` is true, and replies are checked so a number matching the amount can't slip through.
+
+```python
+from thanks import thank, thank_all
+thank(envelope, "Anjali & Vishnu", "Nair family")                 # one message
+thank_all(envelopes, "Anjali & Vishnu", "Nair family")            # list, same order, 10 per Gemini call
+thank(envelope, "Anjali & Vishnu", include_amount=True, language="en", sender="Anjali & family")
+```
+
+```json
+{"text": "പ്രിയപ്പെട്ട രമേശേട്ടൻ, ...  സ്നേഹത്തോടെ, Anjali & Vishnu",
+ "text_en": "Dear Rameshettan, thank you so much for your blessings ... With love, Anjali & Vishnu",
+ "language": "ml", "to": "രമേശേട്ടൻ", "source": "gemini"}
+```
+
+- `language`: `ml` / `hi` / `en`. For `en`, `text` equals `text_en`. Pass `language` to force one for everyone.
+- `source`: `"gemini"`, or `"template"` when Gemini is down / out of quota / returned something unusable
+  (empty, wrong script, too long). Templates are built in, so the demo never breaks. `fallback=False` raises instead.
+- The Invite / Ledger screen can show `text` with a "Copy" or WhatsApp share button (`https://wa.me/?text=...`).
+
+Lambda: handler `thanks.handler`, 256 MB, timeout 30 s, env `GEMINI_API_KEY`. Package `thanks.py` **and**
+`extract.py` (it reuses the Gemini client). Body (or direct-invoke event):
+
+```json
+{"envelope": {...}, "couple": "Anjali & Vishnu", "host_family": "Nair family", "include_amount": false}
+{"envelopes": [...], "couple": "Anjali & Vishnu"}          -> {"messages": [...]}
+```
+
+Optional keys: `language`, `sender`, `fallback`. `400` bad input (e.g. no `couple`), `502` only with
+`fallback: false`. CLI: `python thanks.py envelopes.json "Anjali & Vishnu" "Nair family" [--amount] [--lang en]`.
 
 ## Strands Agents (optional)
 
