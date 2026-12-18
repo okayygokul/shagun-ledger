@@ -1,0 +1,2 @@
+# boto3 is already in the Lambda runtime, so only Gemini's SDK is needed here.
+google-genai>=2.30,<4

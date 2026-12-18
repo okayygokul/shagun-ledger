@@ -241,4 +241,12 @@ $RECYCLE.BIN/
 
 */build/*
 
-# End of https://www.gitignore.io/api/osx,linux,python,windows,pycharm,visualstudiocode.aws-sam/
+# End of https://www.gitignore.io/api/osx,linux,python,windows,pycharm,visualstudiocode
+
+# SAM build output (big, never commit)
+.aws-sam/
+
+# Secrets: never commit
+.env
+env.json
+*.key

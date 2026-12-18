@@ -1,41 +1,144 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: >
-  shagun-api
+Description: Shagun Ledger backend (API Gateway + Lambda + DynamoDB + S3 + Gemini)
 
-  Sample SAM Template for shagun-api
+# The Gemini key is passed in at deploy time. It is NEVER written in this file.
+#   sam deploy --parameter-overrides "GeminiApiKey=$env:GEMINI_API_KEY"
+Parameters:
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Description: Google Gemini API key (passed with --parameter-overrides)
 
-# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst
 Globals:
   Function:
-    Timeout: 3
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    CodeUri: src/
+    Timeout: 10
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref GiftsTable
+        BUCKET_NAME: !Ref PhotosBucket
+  Api:
+    # Lets the website (any domain for now) call the API from the browser.
+    Cors:
+      AllowOrigin: "'*'"
+      AllowHeaders: "'Content-Type,Authorization'"
+      AllowMethods: "'GET,POST,OPTIONS'"
+    # Errors made by API Gateway itself (timeouts, 403s) also get CORS headers,
+    # so the browser shows the real error instead of a confusing "CORS error".
+    GatewayResponses:
+      DEFAULT_4XX:
+        ResponseParameters:
+          Headers:
+            Access-Control-Allow-Origin: "'*'"
+            Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+      DEFAULT_5XX:
+        ResponseParameters:
+          Headers:
+            Access-Control-Allow-Origin: "'*'"
+            Access-Control-Allow-Headers: "'Content-Type,Authorization'"
 
 Resources:
-  HelloWorldFunction:
-    Type: AWS::Serverless::Function # More info about Function Resource: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#awsserverlessfunction
+  # ---------------------------------------------------------------- storage
+  GiftsTable:
+    Type: AWS::DynamoDB::Table
     Properties:
-      CodeUri: hello_world/
-      Handler: app.lambda_handler
-      Runtime: python3.12
-      Architectures:
-        - x86_64
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: familyId
+          AttributeType: S
+        - AttributeName: giftId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: familyId   # one family's ledger
+          KeyType: HASH
+        - AttributeName: giftId     # time-sortable id, e.g. 2026-12-18T15:30:00Z#a1b2c3d4
+          KeyType: RANGE
+
+  PhotosBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: ['*']
+            AllowedMethods: [PUT, GET]
+            AllowedHeaders: ['*']
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-old-uploads   # photos are only needed for reading; keeps costs at zero
+            Status: Enabled
+            ExpirationInDays: 30
+
+  # ---------------------------------------------------------------- functions
+  UploadUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: upload_url.handler
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref PhotosBucket
       Events:
-        HelloWorld:
-          Type: Api # More info about API Event Source: https://github.com/awslabs/serverless-application-model/blob/master/versions/2016-10-31.md#api
+        GetUploadUrl:
+          Type: Api
           Properties:
-            Path: /hello
+            Path: /upload-url
             Method: get
 
+  GiftsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: gifts.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GiftsTable
+      Events:
+        ListGifts:
+          Type: Api
+          Properties:
+            Path: /gifts
+            Method: get
+        SaveGift:
+          Type: Api
+          Properties:
+            Path: /gifts
+            Method: post
+
+  ScanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: scan.handler
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          GEMINI_API_KEY: !Ref GeminiApiKey
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref PhotosBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GiftsTable
+      Events:
+        Scan:
+          Type: Api
+          Properties:
+            Path: /scan
+            Method: post
+
 Outputs:
-  # ServerlessRestApi is an implicit API created out of Events key under Serverless::Function
-  # Find out more about other implicit resources you can reference within SAM
-  # https://github.com/awslabs/serverless-application-model/blob/master/docs/internals/generated_resources.rst#api
-  HelloWorldApi:
-    Description: "API Gateway endpoint URL for Prod stage for Hello World function"
-    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod/hello/"
-  HelloWorldFunction:
-    Description: "Hello World Lambda Function ARN"
-    Value: !GetAtt HelloWorldFunction.Arn
-  HelloWorldFunctionIamRole:
-    Description: "Implicit IAM Role created for Hello World function"
-    Value: !GetAtt HelloWorldFunctionRole.Arn
+  ApiUrl:
+    Description: Base URL for the frontend (add upload-url, gifts, scan)
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod/"
+  GiftsTableName:
+    Value: !Ref GiftsTable
+  PhotosBucketName:
+    Value: !Ref PhotosBucket
