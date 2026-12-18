@@ -1,14 +1,21 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Shagun Ledger backend (API Gateway + Lambda + DynamoDB + S3 + Gemini)
+Description: Shagun Ledger backend (API Gateway + Lambda + DynamoDB + S3 + Cognito + Gemini)
 
 # The Gemini key is passed in at deploy time. It is NEVER written in this file.
-#   sam deploy --parameter-overrides "GeminiApiKey=$env:GEMINI_API_KEY"
+#   sam deploy --parameter-overrides "GeminiApiKey=$env:GEMINI_API_KEY" "Login=NoLogin"
 Parameters:
   GeminiApiKey:
     Type: String
     NoEcho: true
     Description: Google Gemini API key (passed with --parameter-overrides)
+  Login:
+    Type: String
+    Default: NoLogin
+    AllowedValues: [NoLogin, CognitoLogin]
+    Description: >
+      NoLogin = anyone can call the API (shared "demo" family).
+      CognitoLogin = every call needs a Cognito ID token; each user sees only their own data.
 
 Globals:
   Function:
@@ -28,6 +35,18 @@ Globals:
       AllowOrigin: "'*'"
       AllowHeaders: "'Content-Type,Authorization'"
       AllowMethods: "'GET,POST,OPTIONS'"
+    # Login check on every route. The Login parameter picks which of the two authorizers is used.
+    Auth:
+      DefaultAuthorizer: !Ref Login
+      AddDefaultAuthorizerToCorsPreflight: false
+      Authorizers:
+        CognitoLogin:
+          UserPoolArn: !GetAtt UserPool.Arn   # checks the "Authorization: <ID token>" header
+        NoLogin:
+          FunctionPayloadType: REQUEST         # lets everything through (see src/auth_open.py)
+          FunctionArn: !GetAtt OpenAuthFunction.Arn
+          Identity:
+            ReauthorizeEvery: 0
     # Errors made by API Gateway itself (timeouts, 403s) also get CORS headers,
     # so the browser shows the real error instead of a confusing "CORS error".
     GatewayResponses:
@@ -78,6 +97,43 @@ Resources:
           - Id: delete-old-uploads   # photos are only needed for reading; keeps costs at zero
             Status: Enabled
             ExpirationInDays: 30
+
+  # ---------------------------------------------------------------- login (Cognito)
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: shagun-ledger-users
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: false
+          RequireUppercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: shagun-ledger-web
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false            # websites can't keep secrets
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  OpenAuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: auth_open.handler
+      MemorySize: 128
 
   # ---------------------------------------------------------------- functions
   UploadUrlFunction:
@@ -134,10 +190,70 @@ Resources:
             Path: /scan
             Method: post
 
+  HouseholdsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: households.handler
+      Timeout: 20
+      MemorySize: 512
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GiftsTable
+      Events:
+        ListHouseholds:
+          Type: Api
+          Properties:
+            Path: /households
+            Method: get
+        GetHousehold:
+          Type: Api
+          Properties:
+            Path: /households/{id}
+            Method: get
+        MergeHouseholds:
+          Type: Api
+          Properties:
+            Path: /households/merge
+            Method: post
+        SplitHousehold:
+          Type: Api
+          Properties:
+            Path: /households/split
+            Method: post
+
+  InviteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: invite.handler
+      Timeout: 30
+      MemorySize: 512
+      Environment:
+        Variables:
+          GEMINI_API_KEY: !Ref GeminiApiKey
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref PhotosBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GiftsTable
+      Events:
+        Invite:
+          Type: Api
+          Properties:
+            Path: /invite
+            Method: post
+
 Outputs:
   ApiUrl:
     Description: Base URL for the frontend (add upload-url, gifts, scan)
     Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod/"
+  UserPoolId:
+    Description: Put this in frontend/.env.local as VITE_COGNITO_USER_POOL_ID
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Put this in frontend/.env.local as VITE_COGNITO_CLIENT_ID
+    Value: !Ref UserPoolClient
+  LoginMode:
+    Value: !Ref Login
   GiftsTableName:
     Value: !Ref GiftsTable
   PhotosBucketName:

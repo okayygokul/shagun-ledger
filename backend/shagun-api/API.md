@@ -3,8 +3,10 @@
 Base URL: `https://6r2xclbth8.execute-api.us-east-1.amazonaws.com/Prod`
 
 All responses are JSON. CORS is open, so you can call it from any website.
-Until login (Cognito) is added on Saturday, everything goes into the shared `"demo"` family.
-You can add `familyId` (query or body) to keep test data apart.
+**Login:** the backend has a switch. While it is `NoLogin`, no login is needed and everything goes
+into the shared `"demo"` family (add `familyId` in the query or body to keep test data apart).
+When Gokul deploys with `Login=CognitoLogin`, **every call needs the header
+`Authorization: <Cognito ID token>`** and each user only sees their own ledger. See "Login" at the end.
 
 ## Flow for one envelope photo
 1. `GET /upload-url` → get `uploadUrl` + `key`
@@ -107,7 +109,17 @@ or several: `{"gifts": [ {...}, {...} ]}`. You can send a scanned envelope objec
 
 Required: `name`. `amount` is a number. `direction` is `"received"` (default) or `"given"`.
 
-Returns `201` with the saved gift (or `{"saved": [...]}` for a list), including `giftId` and `createdAt`.
+Returns `201` with the saved gift (or `{"saved": [...]}` for a list), including `giftId`, `createdAt`,
+`personId` (which relative, see `/households`) and `match`:
+```json
+"match": {"decision": "ask", "score": 84, "person_id": "p_1a2b3c4d",
+          "question": "Is R. Kumar, Kollam the same person as Ramesh Kumar, Kollam?", "reason": "..."}
+```
+- `match` = joined that relative automatically. `new` = a new relative. `ask` = saved as a new relative,
+  but maybe the same as `person_id`: show `question`, and if the user says yes call
+  `POST /households/merge {"keep": person_id, "merge": <the new gift's personId>}`.
+- You can send `personId` with a gift to put it under a relative yourself.
+- `/scan` with `"save": true` does the same for every envelope.
 
 ## GET /gifts
 Query (optional): `name=ramesh` (search), `familyId=...`.
@@ -117,3 +129,103 @@ Query (optional): `name=ramesh` (search), `familyId=...`.
             "direction": "received", "place": "Kollam", "needsReview": false, "createdAt": "..."}]}
 ```
 Newest first.
+
+---
+
+## Households (one relative's gift history)
+
+Gifts are grouped by relative with Hari's name matcher, so "Rameshettan, Kollam", "R. Kumar" and
+"Ramesh Kumar" end up together. Each relative has a `personId` like `p_1a2b3c4d`.
+
+### GET /households
+```json
+{"familyId": "demo", "count": 2, "households": [
+  {"personId": "p_1a2b3c4d", "name": "Ramesh Kumar", "name_native": null, "place": "Kollam",
+   "aliases": ["R. Kumar", "Rameshettan"], "giftCount": 3, "totalReceived": 3002, "totalGiven": 501,
+   "lastGift": {...a gift...},
+   "suggestion": {"amount": 2501, "explain": "They gave 2001 in 2022. ...", ...}}]}
+```
+Sorted by most received first.
+
+### GET /households/{personId}
+Same fields plus `"gifts": [...]`: every gift both ways (`direction` `received` = they gave us,
+`given` = we gave them), newest first. This is the Family / timeline screen. `404` if unknown.
+
+### POST /households/merge  ("Same person" button)
+```json
+{"keep": "p_1a2b3c4d", "merge": "p_9f8e7d6c"}
+```
+Moves all gifts of `merge` under `keep`. Returns `{"merged": 2, "household": {...with gifts...}}`.
+
+### POST /households/split  ("Not the same person")
+```json
+{"giftId": "2026-12-18T15:30:00Z#a1b2c3d4"}
+```
+Moves that one gift out into a new relative. Returns `{"giftId", "personId"}`.
+
+## Suggested return gift (Reverse Shagun calculator)
+Every household has `suggestion` (or `null` if there is no history):
+```json
+{"amount": 2501, "inflationAdjusted": 2479,
+ "basedOn": {"giftId": "...", "amount": 2001, "year": 2022, "direction": "received", "occasion": "..."},
+ "cpiThen": 119.3, "cpiNow": 147.8, "cpiYears": [2022, 2026],
+ "explain": "They gave 2001 in 2022. Prices have changed by x1.24 since then (CPI 119.3 -> 147.8), so that is about 2479 today; rounded up to 2501.",
+ "placeholderCpi": true}
+```
+Rule: last gift they gave us x (CPI now / CPI that year), rounded **up** to an amount ending in 1
+(steps of 100 below 1,000, 500 up to 10,000, then 1,000). If they never gave us anything, it uses
+the last gift we gave them. While `placeholderCpi` is `true` the CPI numbers are dummy values:
+show a small "sample CPI data" note.
+
+## POST /invite  (scan a wedding card → what should we give?)
+Body (same photo options as `/scan`):
+```json
+{"key": "uploads/demo/2026-12-18/ab12.jpg"}
+```
+or `{"image": "data:image/jpeg;base64,..."}`. If the user picked the relative themselves, add
+`"personId": "p_..."`. If the card is already read, send `{"invite": {...}}` to skip the AI.
+
+```json
+{"invite": {"couple": "Meera & Arjun", "host_family": "Nair family", "date": "2027-01-24", "venue": "Kollam",
+            "confidence": {...}, "checks": {...}},
+ "match": {"decision": "ask", "score": 84, "question": "Is Nair, Kollam the same person as Ramesh Nair, Kollam?",
+           "personId": "p_1a2b3c4d", "reason": "..."},
+ "household": {...same as GET /households/{id}, without gifts...},
+ "suggestion": {"amount": 2501, "explain": "...", ...},
+ "candidates": [{"personId": "p_1a2b3c4d", "name": "Ramesh Nair", "place": "Kollam", "score": 84,
+                 "suggestion": {...}}]}
+```
+- `match`: show the household and suggestion straight away.
+- `ask`: show `question` and the `candidates` list ("Which family is this?"). A surname alone
+  ("Nair family") is always `ask`, because many families share it.
+- `new`: nobody found; `household` and `suggestion` are `null`.
+Errors are the same as `/scan` (`503 AI_BUSY` → try again).
+
+## Login (when the backend is switched to `CognitoLogin`)
+Gokul's deploy prints `UserPoolId` and `UserPoolClientId`. Put them in `frontend/.env.local`:
+```
+VITE_COGNITO_USER_POOL_ID=us-east-1_xxxxxxx
+VITE_COGNITO_CLIENT_ID=xxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+Your `LoginGate` (Amplify Authenticator, email + code) works with this pool as it is. Then send the
+ID token on **every API call** (not on the S3 `PUT` to `uploadUrl`):
+```js
+import { fetchAuthSession } from 'aws-amplify/auth'
+import { authEnabled } from './auth'
+
+async function authHeaders() {
+  if (!authEnabled) return {}
+  const { tokens } = await fetchAuthSession()        // refreshes the token when needed
+  return { Authorization: tokens?.idToken?.toString() ?? '' }
+}
+
+// e.g. in postJson():
+fetch(`${API_URL}/${path}`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+  body: JSON.stringify(body),
+})
+```
+Without the header the API answers `401 {"message": "Unauthorized"}`. Each account is one family's
+ledger (the backend uses the user's Cognito id as `familyId`; `familyId` in requests is ignored).
+Test data saved while login was off stays in the `"demo"` family.

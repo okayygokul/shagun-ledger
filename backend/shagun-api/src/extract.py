@@ -21,14 +21,21 @@ import json
 import logging
 import os
 import re
+import random
 import sys
+import time
 from datetime import date, datetime
 
 logger = logging.getLogger(__name__)
 
 # --------------------------------------------------------------------------- config
 
-DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.6-flash"]
+# Tried in order. 3.5-flash-lite is usually the least busy on the free tier.
+DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"]
+# HTTP codes that mean "busy / try again": retried with backoff after every model has had a go.
+RETRY_CODES = {408, 429, 500, 502, 503, 504}
+RETRY_ROUNDS = int(os.environ.get("GEMINI_RETRY_ROUNDS", "3"))  # passes over the model list
+RETRY_BASE_DELAY = float(os.environ.get("GEMINI_RETRY_DELAY", "2"))  # seconds, doubles each round
 LOW_CONFIDENCE = 0.7
 MAX_IMAGE_BYTES = 7 * 1024 * 1024  # keep well under Gemini's inline 20 MB limit
 
@@ -135,36 +142,63 @@ def _models():
     return [env] + [m for m in DEFAULT_MODELS if m != env] if env else list(DEFAULT_MODELS)
 
 
-def _generate(image_bytes: bytes, mime_type: str, prompt: str, schema: dict) -> dict:
-    """Send one image + prompt to Gemini and return the parsed JSON.
+def _err_code(err) -> int | None:
+    code = getattr(err, "code", None) or getattr(err, "status_code", None)
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return None
 
-    Tries each model in turn, so a retired model name or a per-model free-tier quota
-    (HTTP 404 / 429) falls through to the next one.
+
+def call_gemini(contents, config) -> dict:
+    """Run one generate_content request with model fallback and backoff retries.
+
+    Each round tries every model once. A retired model (404) is dropped for the rest of the
+    call. If all models are busy (503 / 429 / 5xx) the next round starts after a backoff of
+    RETRY_BASE_DELAY, doubling each round, with a little jitter. A bad key fails at once.
+    Shared by extract.py and thanks.py.
     """
+    client = _get_client()
+    models = _models()
+    last_err = None
+    for rnd in range(max(1, RETRY_ROUNDS)):
+        if rnd:
+            delay = RETRY_BASE_DELAY * (2 ** (rnd - 1)) * (1 + random.random() * 0.25)
+            logger.warning("All Gemini models busy, retrying in %.1fs (round %d)", delay, rnd + 1)
+            time.sleep(delay)
+        retryable = False
+        for model in list(models):
+            try:
+                resp = client.models.generate_content(model=model, contents=contents, config=config)
+                return _parse_json(resp.text or "")
+            except ExtractionError:
+                raise
+            except Exception as err:  # SDK raises several error classes
+                code = _err_code(err)
+                if code in (401, 403) or "API_KEY_INVALID" in str(err):
+                    raise ExtractionError("Gemini rejected the API key (check GEMINI_API_KEY)") from err
+                logger.warning("Gemini model %s failed: %s", model, err)
+                last_err = err
+                if code in RETRY_CODES or code is None:
+                    retryable = True
+                else:
+                    models.remove(model)  # 404 / 400: no point asking this model again
+        if not retryable or not models:
+            break
+    raise ExtractionError(f"All Gemini models failed: {last_err}")
+
+
+def _generate(image_bytes: bytes, mime_type: str, prompt: str, schema: dict) -> dict:
+    """Send one image + prompt to Gemini and return the parsed JSON."""
     from google.genai import types
 
-    client = _get_client()
     config = types.GenerateContentConfig(
         temperature=0,
         response_mime_type="application/json",
         response_json_schema=schema,
     )
     contents = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt]
-
-    last_err = None
-    for model in _models():
-        try:
-            resp = client.models.generate_content(model=model, contents=contents, config=config)
-            text = resp.text or ""
-            return _parse_json(text)
-        except ExtractionError:
-            raise
-        except Exception as err:  # SDK raises several error classes; try next model
-            if getattr(err, "code", None) in (401, 403) or "API_KEY_INVALID" in str(err):
-                raise ExtractionError("Gemini rejected the API key (check GEMINI_API_KEY)") from err
-            logger.warning("Gemini model %s failed: %s", model, err)
-            last_err = err
-    raise ExtractionError(f"All Gemini models failed: {last_err}")
+    return call_gemini(contents, config)
 
 
 def _parse_json(text: str) -> dict:

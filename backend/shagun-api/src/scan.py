@@ -28,11 +28,15 @@ BUCKET = os.environ.get("BUCKET_NAME", "local-bucket")
 S3 = boto3.client("s3")
 
 
-def load_image(body):
-    """Return (image_bytes, mime_type) from an S3 key or a base64 string."""
+def load_image(body, fam=None):
+    """Return (image_bytes, mime_type) from an S3 key or a base64 string.
+
+    With fam, the key must be in that family's own upload folder (no peeking at others' photos).
+    """
     if body.get("key"):
         key = str(body["key"])
-        if not key.startswith("uploads/"):
+        prefix = f"uploads/{fam}/" if fam else "uploads/"
+        if not key.startswith(prefix) or ".." in key:
             raise ValueError("key must be a key returned by /upload-url")
         try:
             obj = S3.get_object(Bucket=BUCKET, Key=key)
@@ -63,7 +67,7 @@ def handler(event, context=None):
         kind = (body.get("kind") or "envelope").lower()
         if kind not in ("envelope", "invite"):
             raise ValueError("kind must be 'envelope' or 'invite'")
-        image, mime = load_image(body)
+        image, mime = load_image(body, family_id(event, body))
         if mime and not mime.startswith(("image/", "application/pdf")):
             mime = None  # let extract.py detect it from the bytes
 
@@ -74,11 +78,14 @@ def handler(event, context=None):
 
         if kind == "envelope" and body.get("save"):
             fam = family_id(event, body)
-            extra = {k: body[k] for k in ("occasion", "date", "direction") if body.get(k)}
+            extra = {k: body[k] for k in ("occasion", "event", "date", "direction") if body.get(k)}
+            from gifts import list_gifts
+            from households import assign_people
+            people = assign_people(fam, list_gifts(fam))
             saved = []
             for env in result["envelopes"]:
                 if env.get("name"):
-                    saved.append(save_gift(fam, {**env, **extra, "photoKey": body.get("key")}))
+                    saved.append(save_gift(fam, {**env, **extra, "photoKey": body.get("key")}, people))
             result["saved"] = saved
 
         return respond(200, result)

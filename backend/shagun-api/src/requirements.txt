@@ -1,2 +1,3 @@
-# boto3 is already in the Lambda runtime, so only Gemini's SDK is needed here.
-google-genai>=2.30,<4
+# boto3 is already in the Lambda runtime.
+google-genai>=2.30,<4   # extract.py (Gemini)
+rapidfuzz>=3.9          # match.py (same relative, different spellings)

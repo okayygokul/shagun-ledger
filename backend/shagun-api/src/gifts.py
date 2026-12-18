@@ -13,8 +13,9 @@ GIFT_FIELDS = (
     "name", "name_native", "place", "amount", "amount_words", "message", "script",
     "confidence", "checks",            # from the AI reader
     "direction",                       # "received" (we got it) or "given" (we gave it)
-    "occasion", "date",                # e.g. "Anjali & Vishnu wedding", "2026-12-18"
+    "occasion", "event", "date",       # e.g. "Anjali & Vishnu wedding", "2026-12-18"
     "photoKey", "notes",
+    "personId",                        # which relative (see /households); set automatically if missing
 )
 
 
@@ -35,14 +36,30 @@ def clean_gift(data):
     return gift
 
 
-def save_gift(fam, data):
-    """Validate and store one gift. Returns the stored item. Also used by /scan."""
+def save_gift(fam, data, people=None):
+    """Validate and store one gift. Returns the stored item. Also used by /scan.
+
+    The gift is linked to a relative (personId) with match.py. The answer is returned under
+    "match" (not stored): decision "ask" means "maybe the same as ...?" - the app can confirm
+    with POST /households/merge.
+    """
+    from households import assign_people, find_person, new_person_id, summarise
+
     item = clean_gift(data)
+    if people is None:
+        people = assign_people(fam, list_gifts(fam))
+    if item.get("personId"):
+        result = {"decision": "given", "person_id": item["personId"]}
+    else:
+        pid, result = find_person(item, people)
+        item["personId"] = pid or new_person_id()
     item["familyId"] = fam
     item["giftId"] = new_gift_id()
     item["createdAt"] = now_iso()
     TABLE.put_item(Item=to_dynamo(item))
-    return item
+    pid = item["personId"]
+    people[pid] = summarise(pid, (people[pid]["gifts"] if pid in people else []) + [item])
+    return {**item, "match": result}
 
 
 def list_gifts(fam, limit=500):
@@ -76,7 +93,9 @@ def handler(event, context=None):
                 batch = [body.get("gift") or body]
             if not isinstance(batch, list) or not batch:
                 raise ValueError("'gifts' must be a non-empty list")
-            saved = [save_gift(fam, g) for g in batch]
+            from households import assign_people
+            people = assign_people(fam, list_gifts(fam))  # load the ledger once for the batch
+            saved = [save_gift(fam, g, people) for g in batch]
             return respond(201, {"saved": saved} if len(saved) > 1 or "gifts" in body else saved[0])
 
         return respond(405, {"error": f"method {method} not allowed"})
