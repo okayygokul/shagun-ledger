@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import CountUp from '../components/CountUp'
 import { rupees } from '../format'
+import ThanksButton from '../components/ThanksButton'
+import { usingApi } from '../api'
 
 const AVATAR_BG = [
   'from-amber-300 to-orange-500',
@@ -127,6 +129,11 @@ export default function Ledger({ gifts, onOpen }) {
                   <div className="shrink-0 text-right">
                     <p className="font-display text-xl font-bold text-maroon-700">{rupees(g.amount)}</p>
                     <p className="text-xs text-stone-400">{g.date}</p>
+                    <ThanksButton
+                      label="💌 Thank"
+                      className="mt-1 !px-2 !py-0.5 !text-xs"
+                      request={usingApi && g.giftId ? { giftId: g.giftId } : { envelope: { name: g.name, name_native: g.name_native, script: g.script } }}
+                    />
                   </div>
                 </li>
               ))}

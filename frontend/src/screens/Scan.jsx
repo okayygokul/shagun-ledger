@@ -114,6 +114,7 @@ export default function Scan({ onScanned, recent = [] }) {
       {/* scan card */}
       <section className="order-1 md:order-2 md:sticky md:top-6">
         <div
+          data-snow-ledge
           className={`paper animate-fade-up rounded-3xl p-5 transition md:p-7 ${drag ? 'scale-[1.02] ring-4 ring-gold-400' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}

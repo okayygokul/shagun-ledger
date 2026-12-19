@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+
 // Festive decorations: twinkling string lights and a swaying marigold garland (thoranam).
 
 export function StringLights({ count = 18 }) {
@@ -30,44 +32,104 @@ function Flower({ cx, cy, r, c }) {
   return (
     <g>
       <circle cx={cx} cy={cy} r={r} fill={c} />
-      <circle cx={cx} cy={cy} r={r * 0.62} fill="#fff7" opacity="0.25" />
+      <circle cx={cx} cy={cy} r={r * 0.62} fill="#fff" opacity="0.12" />
       <circle cx={cx - r * 0.3} cy={cy - r * 0.3} r={r * 0.25} fill="#fff" opacity="0.35" />
     </g>
   )
 }
 
-// A hanging strand of marigolds with a mango leaf at the end
-function Strand({ x, len, delay, alt }) {
-  const flowers = Array.from({ length: len }, (_, i) => i)
-  return (
-    <g className="sway" style={{ transformOrigin: `${x}px 0px`, animationDelay: `${delay}s` }}>
-      <line x1={x} y1="0" x2={x} y2={len * 9 + 4} stroke="#14532d" strokeWidth="0.6" />
-      {flowers.map((i) => (
-        <Flower key={i} cx={x} cy={6 + i * 9} r={4.4} c={(i + alt) % 2 ? '#f59e0b' : '#ea580c'} />
-      ))}
-      <path
-        d={`M${x} ${len * 9 + 2} q5 8 0 16 q-5 -8 0 -16`}
-        fill="#16a34a" stroke="#14532d" strokeWidth="0.4"
-      />
-    </g>
-  )
-}
+const BULB_COLORS = ['#fde047', '#fb923c', '#f472b6', '#fef3c7', '#facc15']
 
-export function Garland({ strands = 14 }) {
-  const W = 400
-  const step = W / strands
+// Marigold garland draped in U-shaped swags (thoranam), with fairy lights hanging along it.
+// Drawn in real pixels (no stretching), re-laid out when the window width changes.
+export function Garland() {
+  const ref = useRef(null)
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const small = w < 640
+  const R = small ? 6 : 8 // flower radius
+  const span = small ? 130 : 210 // width of one swag
+  const dip = small ? 46 : 72 // how low each U hangs
+  const n = Math.max(1, Math.round(w / span))
+  const sw = w / n
+  const top = R + 2
+  const H = top + dip + (small ? 52 : 70)
+
+  // point on swag i at t: a cubic curve with both handles pointing straight down → a round U of depth `dip`
+  const ctrl = (i, extra) => {
+    const x1 = i * sw, x2 = (i + 1) * sw, inset = sw * 0.06, cy = top + ((dip + extra) * 4) / 3
+    return { x1, x2, c1x: x1 + inset, c2x: x2 - inset, cy }
+  }
+  const at = (i, t, extra = 0) => {
+    const { x1, x2, c1x, c2x, cy } = ctrl(i, extra)
+    const u = 1 - t
+    return {
+      x: u * u * u * x1 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x2,
+      y: u * u * u * top + 3 * u * u * t * cy + 3 * u * t * t * cy + t * t * t * top,
+    }
+  }
+  const wirePath = (i, extra) => {
+    const { x1, x2, c1x, c2x, cy } = ctrl(i, extra)
+    return `M${x1} ${top} C${c1x} ${cy} ${c2x} ${cy} ${x2} ${top}`
+  }
+  const perSwag = Math.max(10, Math.round((sw + dip * 1.6) / (R * 1.55)))
+  const lightOffset = small ? 16 : 24
+
   return (
-    <svg
-      className="pointer-events-none absolute inset-x-0 top-0 h-20 w-full md:h-24"
-      viewBox={`0 0 ${W} 60`}
-      preserveAspectRatio="xMidYMin slice"
-      aria-hidden="true"
-    >
-      <rect x="0" y="0" width={W} height="3" fill="#b45309" />
-      {Array.from({ length: strands }, (_, i) => (
-        <Strand key={i} x={step / 2 + i * step} len={i % 2 ? 3 : 5} delay={(i % 5) * 0.4} alt={i} />
-      ))}
-    </svg>
+    <div ref={ref} className="pointer-events-none absolute inset-x-0 top-0" style={{ height: H }} aria-hidden="true">
+      {w > 0 && (
+        <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} className="garland-bob block overflow-visible">
+          <rect x="0" y="0" width={w} height="4" fill="#b45309" />
+          {Array.from({ length: n }, (_, i) => {
+            const lp = (t) => at(i, t, lightOffset)
+            return (
+              <g key={i}>
+                {/* fairy-light wire, a little below the flowers */}
+                <path d={wirePath(i, lightOffset)} stroke="#3f2a10" strokeWidth="1.2" fill="none" />
+                {/* the marigold swag */}
+                {Array.from({ length: perSwag + 1 }, (_, k) => {
+                  const p = at(i, k / perSwag)
+                  return <Flower key={k} cx={p.x} cy={p.y} r={R} c={(k + i) % 3 === 0 ? '#ea580c' : k % 2 ? '#f59e0b' : '#fbbf24'} />
+                })}
+                {/* bulbs */}
+                {[0.12, 0.3, 0.5, 0.7, 0.88].map((t, k) => {
+                  const p = lp(t)
+                  const c = BULB_COLORS[(i * 5 + k) % BULB_COLORS.length]
+                  return (
+                    <g key={'b' + k} className="bulb-svg" style={{ animationDelay: `${((i * 5 + k) * 0.37) % 2}s` }}>
+                      <circle cx={p.x} cy={p.y + 6} r={small ? 6 : 8} fill={c} opacity="0.3" />
+                      <rect x={p.x - 1.5} y={p.y} width="3" height="3" fill="#3f2a10" />
+                      <ellipse cx={p.x} cy={p.y + 6} rx={small ? 2.6 : 3.2} ry={small ? 3.4 : 4.2} fill={c} />
+                    </g>
+                  )
+                })}
+                {/* tassel at the middle of each U: two flowers and a mango leaf */}
+                {(() => {
+                  const m = at(i, 0.5)
+                  return (
+                    <g>
+                      <Flower cx={m.x} cy={m.y + R * 1.8} r={R * 0.85} c="#ea580c" />
+                      <Flower cx={m.x} cy={m.y + R * 3.4} r={R * 0.75} c="#f59e0b" />
+                      <path d={`M${m.x} ${m.y + R * 4} q${R * 0.7} ${R * 1.1} 0 ${R * 2.2} q${-R * 0.7} ${-R * 1.1} 0 ${-R * 2.2}`} fill="#16a34a" />
+                    </g>
+                  )
+                })()}
+              </g>
+            )
+          })}
+          {/* rosettes where the swags meet */}
+          {Array.from({ length: n + 1 }, (_, i) => (
+            <Flower key={'r' + i} cx={i * sw} cy={top} r={R * 1.25} c="#c2410c" />
+          ))}
+        </svg>
+      )}
+    </div>
   )
 }
 

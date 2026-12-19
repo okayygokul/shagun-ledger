@@ -4,8 +4,13 @@
 @import "@fontsource/playfair-display/700-italic.css";
 @import "@fontsource/caveat/500.css";
 @import "@fontsource/caveat/700.css";
+@import "@fontsource/gloock/400.css";
+@import "@fontsource-variable/fraunces/index.css";
+@import "@fontsource-variable/fraunces/wght-italic.css";
 
 @theme {
+  --font-sans: "Fraunces Variable", Georgia, serif;
+  --font-fancy: "Gloock", "Playfair Display", Georgia, serif;
   --font-display: "Playfair Display", Georgia, serif;
   --font-hand: "Caveat", cursive;
   --color-maroon-50: #fdf3f3;
@@ -142,3 +147,12 @@ body {
 }
 .login-wrap .amplify-button--primary { background: linear-gradient(135deg, #a3263a, #6e1627); border-radius: 1rem; }
 .login-wrap .amplify-button--primary:hover { background: linear-gradient(135deg, #b52d43, #7a1a2c); }
+
+/* tabs, buttons and small labels: high-contrast display serif */
+button, nav, .font-fancy { font-family: var(--font-fancy); font-weight: 400; letter-spacing: 0.01em; }
+input, textarea { font-family: var(--font-sans); }
+
+.bulb-svg { animation: twinkle 1.8s ease-in-out infinite alternate; }
+.garland-bob { animation: garland-bob 5s ease-in-out infinite alternate; transform-origin: top center; }
+@keyframes garland-bob { from { transform: translateY(0); } to { transform: translateY(2px); } }
+.tagline { font-family: var(--font-sans); font-style: italic; font-weight: 400; letter-spacing: 0.04em; }

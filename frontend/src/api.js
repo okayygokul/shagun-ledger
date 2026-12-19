@@ -7,7 +7,7 @@
 // Flow for a photo: GET /upload-url → PUT photo to S3 → POST /scan {key, kind}
 // Gifts: POST /gifts {gifts: [...]}, GET /gifts
 import { FAKE_SCAN_RESULT } from './fakeData'
-import { fetchAuthSession } from 'aws-amplify/auth'
+import { authEnabled } from './auth'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 const FAMILY = import.meta.env.VITE_FAMILY_ID || ''
@@ -17,19 +17,21 @@ export const usingApi = Boolean(API_URL)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const withFamily = (q = {}) => new URLSearchParams(FAMILY ? { ...q, familyId: FAMILY } : q).toString()
 
-async function authHeader() {
-  try {
-    const t = (await fetchAuthSession()).tokens?.idToken?.toString()
-    return t ? { Authorization: t } : {}
-  } catch { return {} }
+// Cognito ID token for API calls (only when login is switched on). Not used for the S3 PUT.
+async function authHeaders() {
+  if (!authEnabled) return {}
+  const { fetchAuthSession } = await import('aws-amplify/auth')
+  const { tokens } = await fetchAuthSession() // refreshes the token when needed
+  return { Authorization: tokens?.idToken?.toString() ?? '' }
 }
 
 async function call(path, { method = 'GET', body, query } = {}) {
   let res
+  const auth = await authHeaders()
   try {
     res = await fetch(`${API_URL}/${path}?${withFamily(query)}`, {
       method,
-      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(await authHeader()) },
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...auth },
       body: body ? JSON.stringify(FAMILY ? { familyId: FAMILY, ...body } : body) : undefined,
     })
   } catch {
@@ -88,18 +90,23 @@ export async function scanPhoto(file, kind = 'envelope', key = null) {
     return structuredClone(FAKE_SCAN_RESULT)
   }
   key = key || (await uploadPhoto(file))
+  const data = await withRetry(key, () => call('scan', { method: 'POST', body: { key, kind, save: false } }))
+  if (kind === 'envelope') {
+    if (!Array.isArray(data.envelopes)) throw new Error('The server answered, but without any envelopes.')
+    data.envelopes.forEach((e) => (e.photoKey = key))
+  }
+  return data
+}
+
+// AI busy → wait 5 s and try once more. Errors carry .key for a manual "Try again".
+async function withRetry(key, fn) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const data = await call('scan', { method: 'POST', body: { key, kind, save: false } })
-      if (kind === 'envelope') {
-        if (!Array.isArray(data.envelopes)) throw new Error('The server answered, but without any envelopes.')
-        data.envelopes.forEach((e) => (e.photoKey = key))
-      }
-      return data
+      return await fn()
     } catch (err) {
       err.key = key
       if (err.retryable && attempt === 0) {
-        await wait(5000) // AI busy: one automatic retry
+        await wait(5000)
         continue
       }
       throw err
@@ -138,4 +145,29 @@ export async function loadGifts() {
     received: list.filter((g) => g.direction !== 'given'),
     given: list.filter((g) => g.direction === 'given'),
   }
+}
+
+// ── Households (one relative's history) ──────────────────────────────────
+export const listHouseholds = () => call('households').then((d) => d.households || [])
+export const getHousehold = (personId) => call(`households/${encodeURIComponent(personId)}`)
+export const mergeHouseholds = (keep, merge) => call('households/merge', { method: 'POST', body: { keep, merge } })
+export const splitGift = (giftId) => call('households/split', { method: 'POST', body: { giftId } })
+
+// ── Invite: scan a wedding card → who + suggested amount ─────────────────
+export async function inviteFromPhoto(file, key = null) {
+  key = key || (await uploadPhoto(file))
+  return withRetry(key, () => call('invite', { method: 'POST', body: { key } }))
+}
+// user picked the family themselves (no AI call)
+export const inviteForPerson = (invite, personId) => call('invite', { method: 'POST', body: { invite, personId } })
+
+// ── Thank-you message ────────────────────────────────────────────────────
+export async function thankYou(body) {
+  if (!API_URL) {
+    await wait(600)
+    const to = body.envelope?.name || 'dear'
+    const text = `Dear ${to}, thank you so much for your blessings and for being with us on our special day. It meant the world to our family. 🙏`
+    return { text, text_en: text, language: 'en', source: 'template' }
+  }
+  return call('thanks', { method: 'POST', body })
 }

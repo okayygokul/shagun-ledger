@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Field from '../components/Field'
-import { saveGifts } from '../api'
+import { mergeHouseholds, saveGifts, usingApi } from '../api'
 import { LOW_CONFIDENCE, SCRIPT_NAMES, rupees } from '../format'
 import { findSamePerson } from '../match'
 
@@ -8,7 +8,9 @@ export default function Review({ envelopes, photo, ledger = [], onSaved, onScanA
   const [items, setItems] = useState(() => envelopes.map((e) => ({ ...e })))
   const [occasion, setOccasion] = useState('')
   const [same, setSame] = useState({}) // index -> true (same person) / false (new person)
-  const candidates = items.map((it) => findSamePerson(it, ledger))
+  // demo mode: local "Same person?" before saving. With the API the server matches on save.
+  const candidates = items.map((it) => (usingApi ? null : findSamePerson(it, ledger)))
+  const [asks, setAsks] = useState(null) // after saving: server's "ask" questions
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -63,12 +65,59 @@ export default function Review({ envelopes, photo, ledger = [], onSaved, onScanA
       const res = await saveGifts(gifts)
       const saved = res?.saved || (res?.giftId ? [res] : null)
       // use the server's ids when we get them back
-      onSaved(saved ? gifts.map((g, i) => ({ ...g, id: saved[i]?.giftId || g.id })) : gifts)
+      const done = saved ? gifts.map((g, i) => ({ ...g, id: saved[i]?.giftId || g.id, personId: saved[i]?.personId })) : gifts
+      const questions = (saved || [])
+        .map((sv, i) => ({ sv, gift: done[i] }))
+        .filter(({ sv }) => sv?.match?.decision === 'ask' && sv.match.person_id && sv.match.person_id !== sv.personId)
+        .map(({ sv, gift }) => ({ question: sv.match.question, keep: sv.match.person_id, merge: sv.personId, gift, answer: null }))
+      if (questions.length) {
+        setAsks({ list: questions, gifts: done })
+        setSaving(false)
+      } else onSaved(done)
     } catch (err) {
       // server down: keep it on this device so nothing is lost
       console.warn('Saving to the server failed, kept on this device', err)
       onSaved(gifts.map((g) => ({ ...g, offline: true })), { offline: true })
     }
+  }
+
+  async function answer(i, yes) {
+    const q = asks.list[i]
+    try {
+      if (yes) await mergeHouseholds(q.keep, q.merge)
+      const list = asks.list.map((x, j) => (j === i ? { ...x, answer: yes } : x))
+      if (list.every((x) => x.answer !== null)) {
+        onSaved(asks.gifts.map((g) => {
+          const hit = list.find((x) => x.gift.id === g.id && x.answer)
+          return hit ? { ...g, personId: hit.keep } : g
+        }))
+      } else setAsks({ ...asks, list })
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  if (asks) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col gap-4">
+        <p className="font-hand text-2xl text-gold-300">saved! one quick question</p>
+        <h2 className="font-display text-4xl font-bold text-ivory">Same person?</h2>
+        {asks.list.map((q, i) => (
+          <div key={i} className="paper animate-fade-up rounded-3xl p-5">
+            <p className="text-lg text-stone-800">{q.question}</p>
+            {q.answer === null ? (
+              <div className="mt-4 flex gap-2">
+                <button onClick={() => answer(i, true)} className="flex-1 rounded-xl bg-emerald-600 py-3 font-semibold text-white hover:bg-emerald-700">✓ Yes, same person</button>
+                <button onClick={() => answer(i, false)} className="flex-1 rounded-xl border border-stone-300 bg-white py-3 font-semibold text-stone-700 hover:bg-stone-100">No, different</button>
+              </div>
+            ) : (
+              <p className="mt-2 font-semibold text-stone-600">{q.answer ? '✓ Joined their family timeline' : 'Kept as a new person'}</p>
+            )}
+          </div>
+        ))}
+        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      </div>
+    )
   }
 
   return (

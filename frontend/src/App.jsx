@@ -7,7 +7,7 @@ import Invite from './screens/Invite'
 import { personKey } from './match'
 import Snowfall from './components/Snowfall'
 import SnowControls from './components/SnowControls'
-import { Garland, StringLights, Diya } from './components/Decor'
+import { Garland, Diya } from './components/Decor'
 import { FAKE_LEDGER, FAKE_GIVEN } from './fakeData'
 import { sfx } from './sound'
 import { loadGifts, usingApi } from './api'
@@ -30,9 +30,9 @@ function loadLedger() {
 
 function loadSnow() {
   try {
-    return { on: true, density: 1, ...JSON.parse(localStorage.getItem('shagun-snow')) }
+    return { on: true, ...JSON.parse(localStorage.getItem('shagun-snow')) }
   } catch {
-    return { on: true, density: 1 }
+    return { on: true }
   }
 }
 
@@ -57,7 +57,6 @@ export default function App({ signOut, user }) {
       })
   }, [])
   const [snow, setSnow] = useState(loadSnow)
-  const [sweep, setSweep] = useState(0)
   const [personId, setPersonId] = useState(null)
   const [toast, setToast] = useState('')
 
@@ -90,7 +89,7 @@ export default function App({ signOut, user }) {
   }
 
   const openFamily = (g) => {
-    setPersonId(personKey(g))
+    setPersonId(g.personId || personKey(g))
     go('family')
   }
 
@@ -101,16 +100,16 @@ export default function App({ signOut, user }) {
 
   return (
     <div className="pattern relative min-h-screen pb-28 md:pb-16">
-      <Snowfall enabled={snow.on} density={snow.density} clearSignal={sweep} />
+      <Snowfall enabled={snow.on} />
 
-      <header className="relative overflow-hidden pt-24 md:pt-28">
-        <Garland strands={16} />
+      <header className="relative overflow-hidden pt-28 md:pt-36">
+        <Garland />
         <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 pb-6 md:px-8">
           <button onClick={() => go('scan')} className="flex items-center gap-3 text-left">
             <Diya className="h-12 w-12 drop-shadow-[0_0_14px_rgba(251,191,36,.8)] md:h-14 md:w-14" />
             <div>
               <h1 className="gold-text font-display text-3xl font-bold leading-none md:text-4xl">Shagun Ledger</h1>
-              <p className="font-hand text-lg leading-tight text-gold-200/90 md:text-xl">
+              <p className="tagline mt-1 text-sm leading-tight text-gold-200/90 md:text-base">
                 where every blessing is remembered
               </p>
             </div>
@@ -132,7 +131,7 @@ export default function App({ signOut, user }) {
               <button
                 key={t.id}
                 onClick={() => go(t.id)}
-                className={`relative rounded-full px-4 py-2 text-sm font-semibold transition ${
+                className={`relative rounded-full px-4 py-2 text-base transition ${
                   tab === t.id
                     ? 'bg-gradient-to-r from-gold-300 to-gold-500 text-maroon-900 shadow-lg shadow-gold-500/30'
                     : 'text-gold-100 hover:bg-white/10'
@@ -146,9 +145,6 @@ export default function App({ signOut, user }) {
               </button>
             ))}
           </nav>
-        </div>
-        <div className="relative h-8">
-          <StringLights count={22} />
         </div>
       </header>
 
@@ -168,7 +164,7 @@ export default function App({ signOut, user }) {
         </div>
       )}
 
-      <SnowControls snow={snow} setSnow={setSnow} onSweep={() => setSweep((n) => n + 1)} />
+      <SnowControls snow={snow} setSnow={setSnow} />
 
       {/* phone nav */}
       <nav className="fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 rounded-2xl border border-gold-300/30 bg-maroon-950/80 p-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] shadow-2xl shadow-black/60 backdrop-blur-lg md:hidden">

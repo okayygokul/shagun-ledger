@@ -40,7 +40,7 @@ const components = {
         <Snowfall />
         <Diya className="h-14 w-14 drop-shadow-[0_0_14px_rgba(251,191,36,.8)]" />
         <h1 className="gold-text font-display text-4xl font-bold">Shagun Ledger</h1>
-        <p className="font-hand text-xl text-gold-200">where every blessing is remembered</p>
+        <p className="tagline mt-1 text-gold-200">where every blessing is remembered</p>
       </div>
     )
   },
