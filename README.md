@@ -3,7 +3,7 @@
 **Read handwritten wedding gift envelopes, keep a family gift ledger, and know what to give back.**
 Built for Winter Hacks (AWS), December 2026.
 
-▶️ Demo video: [YOUTUBE LINK – unlisted] · 🌐 Live app: https://shagun-ledger-p34sdv.amplify.app
+▶️ Demo video: https://youtu.be/wp5YxzXOhqk · 🌐 Live app: https://shagun-ledger-p34sdv.amplify.app
 
 ## What it does
 1. **Snap an envelope.** Take a photo of a moi / shagun envelope (Malayalam, Hindi or English). AI reads the name, place, amount and message.
