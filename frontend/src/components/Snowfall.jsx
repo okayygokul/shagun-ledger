@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-// Falling snow + marigold petals + gold sparkles.
+// Falling snow (round flakes + six-armed crystals) + marigold petals + gold sparkles.
 // Only some flakes settle, in a thin layer: at the bottom of the screen and on
 // top of any element marked with data-snow-ledge (e.g. the Scan card).
 // Settled flakes melt away after a while, and your mouse / finger can push them.
@@ -11,7 +11,8 @@ const GROUND = { chance: 0.3, perCol: 2 }
 const LEDGE = { chance: 0.5, perCol: 2 }
 
 const KINDS = [
-  { kind: 'snow', weight: 0.65 },
+  { kind: 'snow', weight: 0.55 },
+  { kind: 'crystal', weight: 0.1 },
   { kind: 'petal', weight: 0.27 },
   { kind: 'spark', weight: 0.08 },
 ]
@@ -27,7 +28,7 @@ function pickKind() {
 
 function makeFlake(w, fromTop = true, h = 0) {
   const kind = pickKind()
-  const r = kind === 'snow' ? 1.6 + Math.random() * 2.4 : kind === 'petal' ? 3 + Math.random() * 2.2 : 1.2 + Math.random() * 1.4
+  const r = kind === 'crystal' ? 3.5 + Math.random() * 2.5 : kind === 'snow' ? 1.6 + Math.random() * 2.4 : kind === 'petal' ? 3 + Math.random() * 2.2 : 1.2 + Math.random() * 1.4
   return {
     x: Math.random() * w,
     y: fromTop ? -10 - Math.random() * 40 : Math.random() * h,
@@ -105,6 +106,26 @@ export default function Snowfall({ enabled = true, density = 0.7 }) {
         ctx.beginPath()
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
         ctx.fill()
+      } else if (p.kind === 'crystal') {
+        ctx.save()
+        ctx.translate(p.x, p.y)
+        ctx.rotate(p.rot)
+        ctx.strokeStyle = '#eef6ff'
+        ctx.lineWidth = 1.1
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        for (let a = 0; a < 6; a++) {
+          const c = Math.cos((a * Math.PI) / 3), s = Math.sin((a * Math.PI) / 3)
+          ctx.moveTo(0, 0); ctx.lineTo(c * p.r, s * p.r)
+          // two little side branches on each arm
+          const bx = c * p.r * 0.55, by = s * p.r * 0.55, k = p.r * 0.3
+          const c1 = Math.cos((a * Math.PI) / 3 + 0.8), s1 = Math.sin((a * Math.PI) / 3 + 0.8)
+          const c2 = Math.cos((a * Math.PI) / 3 - 0.8), s2 = Math.sin((a * Math.PI) / 3 - 0.8)
+          ctx.moveTo(bx, by); ctx.lineTo(bx + c1 * k, by + s1 * k)
+          ctx.moveTo(bx, by); ctx.lineTo(bx + c2 * k, by + s2 * k)
+        }
+        ctx.stroke()
+        ctx.restore()
       } else if (p.kind === 'petal') {
         ctx.save()
         ctx.translate(p.x, p.y)
@@ -171,7 +192,7 @@ export default function Snowfall({ enabled = true, density = 0.7 }) {
         push(p)
         const prevY = p.y
         p.vx = p.vx * 0.96 + (wind + Math.sin(t * 0.02 + p.phase) * 0.25) * 0.04
-        p.vy = p.vy * 0.97 + 0.03 * (0.6 + p.r * 0.18) * (p.kind === 'snow' ? 1.6 : 1.4)
+        p.vy = p.vy * 0.97 + 0.03 * (0.6 + p.r * 0.18) * (p.kind === 'snow' || p.kind === 'crystal' ? 1.6 : 1.4)
         p.x += p.vx + Math.sin(t * 0.03 + p.phase) * (p.kind === 'petal' ? 0.7 : 0.35)
         p.y += p.vy
         p.rot += p.spin + p.vx * 0.02

@@ -127,6 +127,16 @@ export function Garland() {
           {Array.from({ length: n + 1 }, (_, i) => (
             <Flower key={'r' + i} cx={i * sw} cy={top} r={R * 1.25} c="#c2410c" />
           ))}
+          {/* fresh snow settled on the rosettes and the top of the garland */}
+          <rect x="0" y="-1" width={w} height="3" rx="1.5" fill="#f4f9ff" opacity="0.9" />
+          {Array.from({ length: n + 1 }, (_, i) => (
+            <path
+              key={'s' + i}
+              d={`M${i * sw - R * 1.2} ${top - R * 0.45} q${R * 0.3} ${-R * 1.05} ${R * 1.2} ${-R * 0.95} q${R * 0.9} ${-R * 0.1} ${R * 1.2} ${R * 0.95} z`}
+              fill="#fff"
+              opacity="0.95"
+            />
+          ))}
         </svg>
       )}
     </div>

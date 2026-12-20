@@ -58,13 +58,17 @@ export default function Scan({ onScanned, recent = [] }) {
       {/* story side */}
       <section className="stagger order-3 md:order-1 md:pt-4">
         <p className="font-hand text-2xl text-gold-300">Moi · Shagun · Chandlo</p>
+        <p className="frost mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold md:text-sm">
+          <span aria-hidden="true">❄</span> In India, winter is wedding season
+        </p>
         <h2 className="mt-1 font-display text-4xl font-bold leading-tight text-ivory md:text-6xl">
           Every envelope <br className="hidden md:block" />
           carries a <span className="gold-text italic">blessing.</span>
         </h2>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-gold-100/80 md:text-lg">
           Turn the stack of wedding gift envelopes into a family memory book: who came, from where,
-          what they gave, so when their family celebrates, you remember too.
+          what they gave, so when their family celebrates, you remember too. From November to February the
+          invites pile up as fast as the snow; Shagun Ledger keeps every one of them straight.
         </p>
 
         {desktop && (

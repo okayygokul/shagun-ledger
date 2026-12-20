@@ -12,6 +12,20 @@ const AVATAR_BG = [
   'from-yellow-200 to-amber-500',
 ]
 
+// India's wedding season runs through the winter, roughly November to February.
+// Returns the year the season started in (Nov 2026 – Feb 2027 → 2026), or null outside it.
+function winterSeason(dateStr) {
+  const d = dateStr ? new Date(dateStr) : null
+  if (!d || isNaN(d)) return null
+  const m = d.getMonth() + 1
+  if (m >= 11) return d.getFullYear()
+  if (m <= 2) return d.getFullYear() - 1
+  return null
+}
+
+// the season we're in now (outside winter: the one coming up this November)
+const nowSeason = winterSeason(new Date().toISOString()) ?? new Date().getFullYear()
+
 function hash(s = '') {
   let h = 0
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0
@@ -46,6 +60,11 @@ export default function Ledger({ gifts, onOpen }) {
   const places = new Set(filtered.map((g) => g.place).filter(Boolean)).size
   const biggest = filtered.reduce((m, g) => Math.max(m, Number(g.amount) || 0), 0)
 
+  const thisWinter = filtered.filter((g) => winterSeason(g.date) === nowSeason)
+  const winterTotal = thisWinter.reduce((sum, g) => sum + (Number(g.amount) || 0), 0)
+  const winterWeddings = new Set(thisWinter.map((g) => g.event).filter(Boolean)).size
+  const seasonLabel = `Nov ${nowSeason} – Feb ${nowSeason + 1}`
+
   const stats = [
     { label: q ? 'Matching total' : 'Blessings received', value: total, fmt: rupees, big: true },
     { label: 'Envelopes', value: filtered.length },
@@ -78,6 +97,19 @@ export default function Ledger({ gifts, onOpen }) {
             </p>
           </div>
         ))}
+      </div>
+
+      <div className="frost flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-3">
+        <span className="text-2xl" aria-hidden="true">❄</span>
+        <div className="mr-auto">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-100/80 md:text-[11px]">This winter wedding season</p>
+          <p className="frost-text font-display text-sm md:text-base">{seasonLabel}</p>
+        </div>
+        <p className="font-display text-sm md:text-base">
+          <b className="text-lg text-white md:text-xl"><CountUp value={thisWinter.length} /></b> envelopes ·{' '}
+          <b className="text-lg text-white md:text-xl"><CountUp value={winterWeddings} /></b> {winterWeddings === 1 ? 'celebration' : 'celebrations'} ·{' '}
+          <b className="text-lg text-white md:text-xl"><CountUp value={winterTotal} format={rupees} /></b>
+        </p>
       </div>
 
       <div className="relative">

@@ -85,7 +85,7 @@ export default function App({ signOut, user }) {
     setPhoto(null)
     setTab('ledger')
     sfx('save')
-    setToast(offline ? '📴 Server busy: saved on this device for now' : `🎉 ${gifts.length > 1 ? gifts.length + ' blessings' : 'Blessing'} saved to the family book`)
+    setToast(offline ? '📴 Server busy: saved on this device for now' : `❄ ${gifts.length > 1 ? gifts.length + ' blessings' : 'Blessing'} saved to the family book`)
   }
 
   const openFamily = (g) => {
@@ -111,6 +111,9 @@ export default function App({ signOut, user }) {
               <h1 className="gold-text font-display text-3xl font-bold leading-none md:text-4xl">Shagun Ledger</h1>
               <p className="tagline mt-1 text-sm leading-tight text-gold-200/90 md:text-base">
                 where every blessing is remembered
+              </p>
+              <p className="frost mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide md:text-xs">
+                <span aria-hidden="true">❄</span> Winter wedding season edition
               </p>
             </div>
           </button>
